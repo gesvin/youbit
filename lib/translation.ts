@@ -41,8 +41,8 @@ export interface TranslateMessageResult {
 const DEFAULT_LLM_CONFIG: TranslationLlmConfig = {
   provider: 'gemini',
   primary_model:
-    process.env.GEMINI_TRANSLATION_MODEL || 'gemini-2.5-flash-lite',
-  fallback_model: process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash',
+    process.env.GEMINI_TRANSLATION_MODEL || 'gemini-3.5-flash-lite',
+  fallback_model: process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.8-flash',
   temperature: 0.1,
   enabled: true,
 }
