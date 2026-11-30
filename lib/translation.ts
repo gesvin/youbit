@@ -146,13 +146,16 @@ async function callGeminiModel(params: {
       ],
       generationConfig: {
         temperature: params.temperature,
-        // Desactiva razonamiento oculto para menor latencia y menor coste en tokens
-        thinkingConfig: { thinkingBudget: 0 },
       },
     }),
   })
 
   if (!response.ok) {
+    const errorBody = await response.text().catch(() => '')
+    console.error(
+      `[translation] Gemini API error (${params.model}) HTTP ${response.status}:`,
+      errorBody
+    )
     return null
   }
 
