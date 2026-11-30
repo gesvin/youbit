@@ -4,7 +4,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Send, RefreshCw, MessageSquare } from 'lucide-react'
 import Logo from '@/components/Logo'
-import PasskeySettings from '@/components/PasskeySettings'
 import { createClient } from '@/lib/supabase'
 
 interface OwnerConversation {
@@ -155,6 +154,58 @@ export default function DashboardPage() {
     }
   }, [selectedConvId, supabase])
 
+  // Suscripción Realtime para nuevos mensajes y actualizaciones de conversación
+  useEffect(() => {
+    if (!userId) return
+
+    const channelName = `owner-chat-panel-${userId}`
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+        },
+        (payload) => {
+          const incoming = payload.new as OwnerChatMessage
+          if (!incoming?.id || !incoming?.conversation_id) return
+
+          if (incoming.conversation_id === selectedConvId) {
+            setMessages((prev) =>
+              prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+            )
+            if (incoming.sender_type === 'visitor') {
+              void supabase
+                .from('chat_messages')
+                .update({ read_by_owner: true })
+                .eq('id', incoming.id)
+            }
+          }
+
+          void loadConversations(userId)
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'chat_conversations',
+          filter: `owner_user_id=eq.${userId}`,
+        },
+        () => {
+          void loadConversations(userId)
+        }
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [userId, selectedConvId, supabase, loadConversations])
+
   const selectedConversation = useMemo(
     () => conversations.find((c) => c.id === selectedConvId) ?? null,
     [conversations, selectedConvId]
@@ -211,17 +262,13 @@ export default function DashboardPage() {
           <Logo size="sm" variant="light" />
         </div>
 
-        <div className="bg-[#1E293B] p-6 rounded-2xl shadow-lg border border-slate-800 space-y-4">
+        <div className="bg-[#1E293B] p-6 rounded-2xl shadow-lg border border-slate-800 space-y-2">
           <h1 className="text-xl font-bold text-center text-white">
-            Mi Perfil & Seguridad
+            Mi Perfil
           </h1>
           <p className="text-sm text-slate-400 text-center">
-            Gestiona tu identidad digital y dispositivos biométricos de acceso rápido.
+            Gestiona tu identidad digital y tus conversaciones activas.
           </p>
-
-          <div className="pt-2 border-t border-slate-700">
-            <PasskeySettings />
-          </div>
         </div>
 
         {/* Panel mínimo de prueba para responder como dueño */}
