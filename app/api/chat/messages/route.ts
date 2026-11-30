@@ -141,12 +141,23 @@ export async function POST(req: NextRequest) {
     }
 
     // Leer configuración del plugin multilingual_chat del dueño
-    const { data: pluginRow } = await supabase
+    const { data: pluginRow, error: pluginErr } = await supabase
       .from('user_plugins')
       .select('status, config')
       .eq('user_id', ownerUserId)
       .eq('plugin_id', 'multilingual_chat')
       .maybeSingle()
+
+    if (pluginErr) {
+      return NextResponse.json(
+        {
+          error:
+            'No se pudo verificar el estado del Chat Multilingüe en la base de datos.',
+          details: pluginErr.message,
+        },
+        { status: 500 }
+      )
+    }
 
     if (!pluginRow || pluginRow.status !== 'active') {
       return NextResponse.json(
@@ -310,7 +321,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const activeConversation = conversation
+    // const activeConversation = conversation
 
     const conversationId = String(conversation.id)
     const convVisitorLang = String(conversation.visitor_language || visitorLang)
