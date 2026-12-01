@@ -5,6 +5,7 @@ import { MessageCircle, Send, Languages, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
 import { createClient as createSupabaseJsClient } from '@supabase/supabase-js'
+import { createPortal } from 'react-dom'
 
 interface VisitorChatWidgetProps {
   ownerUserId: string
@@ -253,136 +254,139 @@ export default function VisitorChatWidget({
         <span>{t.chatOpenVisitorButton}</span>
       </button>
 
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.chatVisitorTitle}
-        >
-          <div className="w-full max-w-2xl h-[84vh] max-h-[780px] rounded-2xl bg-slate-900 border border-slate-700/90 p-4 sm:p-6 text-left flex flex-col gap-3.5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3 shrink-0">
-              <div>
-                <p className="text-sm sm:text-base font-semibold text-white">
-                  {t.chatVisitorTitle} · {ownerDisplayName || `@${ownerUsername}`}
-                </p>
-                <p className="text-xs text-slate-400">{t.chatVisitorSubtitle}</p>
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.chatVisitorTitle}
+          >
+            <div className="w-full max-w-2xl h-[84vh] max-h-[780px] rounded-2xl bg-slate-900 border border-slate-700/90 p-4 sm:p-6 text-left flex flex-col gap-3.5 shadow-2xl">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3 shrink-0">
+                <div>
+                  <p className="text-sm sm:text-base font-semibold text-white">
+                    {t.chatVisitorTitle} · {ownerDisplayName || `@${ownerUsername}`}
+                  </p>
+                  <p className="text-xs text-slate-400">{t.chatVisitorSubtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label={t.chatCloseButtonLabel}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                aria-label={t.chatCloseButtonLabel}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="flex items-center justify-between gap-3 shrink-0">
-              <label
-                htmlFor="visitor-chat-lang-select"
-                className="text-xs text-slate-400"
-              >
-                {t.chatVisitorLanguageLabel}
-              </label>
-              <select
-                id="visitor-chat-lang-select"
-                value={visitorLang}
-                onChange={(e) => setVisitorLang(e.target.value)}
-                className="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
-              >
-                {VISITOR_LANGUAGES.map((opt) => (
-                  <option key={opt.code} value={opt.code}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className="flex items-center justify-between gap-3 shrink-0">
+                <label
+                  htmlFor="visitor-chat-lang-select"
+                  className="text-xs text-slate-400"
+                >
+                  {t.chatVisitorLanguageLabel}
+                </label>
+                <select
+                  id="visitor-chat-lang-select"
+                  value={visitorLang}
+                  onChange={(e) => setVisitorLang(e.target.value)}
+                  className="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                >
+                  {VISITOR_LANGUAGES.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {!conversationId && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+              {!conversationId && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+                  <input
+                    type="text"
+                    value={visitorName}
+                    onChange={(e) => setVisitorName(e.target.value)}
+                    placeholder={t.chatVisitorNamePlaceholder}
+                    className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="email"
+                    value={visitorEmail}
+                    onChange={(e) => setVisitorEmail(e.target.value)}
+                    placeholder={t.chatVisitorEmailPlaceholder}
+                    className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 p-3.5">
+                {messages.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-8">{t.chatVisitorEmptyState}</p>
+                ) : (
+                  messages.map((msg) => {
+                    const isVisitor = msg.sender_type === 'visitor'
+                    const preferOriginal = !!showOriginalByMsgId[msg.id]
+                    const hasTranslation = Boolean(msg.was_translated && msg.translated_text)
+                    const displayText =
+                      !isVisitor && hasTranslation && !preferOriginal
+                        ? msg.translated_text!
+                        : msg.original_text
+
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
+                          isVisitor
+                            ? 'ml-auto bg-blue-600/25 border border-blue-500/35 text-slate-100'
+                            : 'mr-auto bg-slate-800/95 border border-slate-700/70 text-slate-200'
+                        }`}
+                      >
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">{displayText}</p>
+                        {!isVisitor && hasTranslation && (
+                          <button
+                            type="button"
+                            onClick={() => toggleOriginal(msg.id)}
+                            className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200 cursor-pointer"
+                          >
+                            <Languages className="w-3.5 h-3.5" />
+                            <span>{preferOriginal ? t.chatViewTranslated : t.chatViewOriginal}</span>
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+                <div ref={bottomRef} />
+              </div>
+
+              {errorMsg && <p className="text-xs text-rose-400 shrink-0">{errorMsg}</p>}
+
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 shrink-0 pt-0.5">
                 <input
                   type="text"
-                  value={visitorName}
-                  onChange={(e) => setVisitorName(e.target.value)}
-                  placeholder={t.chatVisitorNamePlaceholder}
-                  className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value)
+                    notifyTyping()
+                  }}
+                  placeholder={t.chatSendPlaceholder}
+                  className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
                 />
-                <input
-                  type="email"
-                  value={visitorEmail}
-                  onChange={(e) => setVisitorEmail(e.target.value)}
-                  placeholder={t.chatVisitorEmailPlaceholder}
-                  className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-            )}
-
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 p-3.5">
-              {messages.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-8">{t.chatVisitorEmptyState}</p>
-              ) : (
-                messages.map((msg) => {
-                  const isVisitor = msg.sender_type === 'visitor'
-                  const preferOriginal = !!showOriginalByMsgId[msg.id]
-                  const hasTranslation = Boolean(msg.was_translated && msg.translated_text)
-                  const displayText =
-                    !isVisitor && hasTranslation && !preferOriginal
-                      ? msg.translated_text!
-                      : msg.original_text
-
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
-                        isVisitor
-                          ? 'ml-auto bg-blue-600/25 border border-blue-500/35 text-slate-100'
-                          : 'mr-auto bg-slate-800/95 border border-slate-700/70 text-slate-200'
-                      }`}
-                    >
-                      <p className="whitespace-pre-wrap break-words leading-relaxed">{displayText}</p>
-                      {!isVisitor && hasTranslation && (
-                        <button
-                          type="button"
-                          onClick={() => toggleOriginal(msg.id)}
-                          className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200 cursor-pointer"
-                        >
-                          <Languages className="w-3.5 h-3.5" />
-                          <span>{preferOriginal ? t.chatViewTranslated : t.chatViewOriginal}</span>
-                        </button>
-                      )}
-                    </div>
-                  )
-                })
-              )}
-              <div ref={bottomRef} />
+                <button
+                  type="submit"
+                  disabled={sending || !draft.trim()}
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{sending ? t.chatVisitorSending : t.chatSendButton}</span>
+                </button>
+              </form>
             </div>
-
-            {errorMsg && <p className="text-xs text-rose-400 shrink-0">{errorMsg}</p>}
-
-            <form onSubmit={handleSendMessage} className="flex items-center gap-2 shrink-0 pt-0.5">
-              <input
-                type="text"
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value)
-                  notifyTyping()
-                }}
-                placeholder={t.chatSendPlaceholder}
-                className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
-              />
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                <span>{sending ? t.chatVisitorSending : t.chatSendButton}</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
