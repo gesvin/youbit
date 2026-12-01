@@ -4,6 +4,49 @@ import { createAdminClient } from '@/lib/supabase-admin'
 import { translateChatMessage } from '@/lib/translation'
 import { checkMinuteRateLimit, evaluateQuotaState } from '@/lib/chat-quota'
 import { notifyOwnerNewChatMessage } from '@/lib/push-notify'
+import { cookies } from 'next/headers'
+import { createServerClient } from '@supabase/ssr'
+
+async function getAuthenticatedUserId(req: NextRequest): Promise<string | null> {
+  const cookieStore = await cookies()
+  const supabaseAuth = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll()
+        },
+        setAll() {
+          // Solo lectura de sesión en Route Handler
+        },
+      },
+    }
+  )
+
+  const {
+    data: { user },
+  } = await supabaseAuth.auth.getUser()
+
+  if (user?.id) {
+    return user.id
+  }
+
+  const authHeader = req.headers.get('authorization')
+  if (authHeader?.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim()
+    if (token) {
+      const {
+        data: { user: tokenUser },
+      } = await supabaseAuth.auth.getUser(token)
+      if (tokenUser?.id) {
+        return tokenUser.id
+      }
+    }
+  }
+
+  return null
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -104,6 +147,17 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    let authenticatedUserId: string | null = null
+    if (senderType === 'owner') {
+      authenticatedUserId = await getAuthenticatedUserId(req)
+      if (!authenticatedUserId) {
+        return NextResponse.json(
+          { error: 'No autorizado. Debes iniciar sesión como propietario.' },
+          { status: 401 }
+        )
+      }
+    }
+
     const ip =
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
     const rateKey =
@@ -123,7 +177,15 @@ export async function POST(req: NextRequest) {
     let ownerUserId: string | null =
       typeof body.ownerUserId === 'string' ? body.ownerUserId : null
 
-    if (!ownerUserId && typeof body.ownerUsername === 'string') {
+    if (senderType === 'owner') {
+      if (ownerUserId && ownerUserId !== authenticatedUserId) {
+        return NextResponse.json(
+          { error: 'No tienes permiso para responder en este perfil.' },
+          { status: 403 }
+        )
+      }
+      ownerUserId = authenticatedUserId
+    } else if (!ownerUserId && typeof body.ownerUsername === 'string') {
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')

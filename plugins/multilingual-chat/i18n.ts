@@ -37,6 +37,7 @@ export const chatTranslations = {
     chatVisitorSending: 'Enviando...',
     chatVisitorSendError: 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
     chatVisitorPlainTextNotice: 'Mensaje enviado sin traducción automática.',
+    chatCloseButtonLabel: 'Cerrar chat',
   },
   en: {
     chatConfigureButton: 'Configure',
@@ -74,6 +75,7 @@ export const chatTranslations = {
     chatVisitorSending: 'Sending...',
     chatVisitorSendError: 'Could not send message. Please try again.',
     chatVisitorPlainTextNotice: 'Message sent without automatic translation.',
+    chatCloseButtonLabel: 'Close chat',
   },
 } as const;
 
