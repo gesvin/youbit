@@ -345,15 +345,23 @@ export default function VisitorChatWidget({
                       >
                         <p className="whitespace-pre-wrap break-words leading-relaxed">{displayText}</p>
                         {!isVisitor && hasTranslation && (
-                          <button
-                            type="button"
-                            onClick={() => toggleOriginal(msg.id)}
-                            className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200 cursor-pointer"
-                          >
-                            <Languages className="w-3.5 h-3.5" />
-                            <span>{preferOriginal ? t.chatViewTranslated : t.chatViewOriginal}</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleOriginal(msg.id)}
+                          className="inline-flex items-center gap-1 text-[11px] text-blue-300 hover:text-blue-200 cursor-pointer"
+                        >
+                          <Languages className="w-3.5 h-3.5" />
+                          <span>
+                            {visitorLang === 'es'
+                              ? preferOriginal
+                                ? t.chatViewTranslated
+                                : t.chatViewOriginal
+                              : preferOriginal
+                                ? 'View translation'
+                                : 'View original'}
+                          </span>
+                        </button>
+                      )}
                       </div>
                     )
                   })
