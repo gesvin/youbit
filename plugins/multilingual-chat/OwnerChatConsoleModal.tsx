@@ -66,6 +66,11 @@ export default function OwnerChatConsoleModal({
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(
     Boolean(initialConversationId)
   )
+
+  const [pinnedConvId, setPinnedConvId] = useState<string | null>(
+    initialConversationId
+  )
+
   const [searchQuery, setSearchQuery] = useState('')
   const [messages, setMessages] = useState<OwnerChatMessage[]>([])
   const [loadingMsgs, setLoadingMsgs] = useState(false)
@@ -76,8 +81,12 @@ export default function OwnerChatConsoleModal({
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      setPinnedConvId(null)
+      return
+    }
     setSelectedConvId(initialConversationId)
+    setPinnedConvId(initialConversationId)
     setMobileShowThread(Boolean(initialConversationId))
     setFeedback(null)
   }, [isOpen, initialConversationId])
@@ -95,7 +104,14 @@ export default function OwnerChatConsoleModal({
       .order('last_message_at', { ascending: false })
 
     if (mode === 'pending') {
-      query = query.gt('unread_by_owner', 0).neq('status', 'blocked')
+      const cleanPinnedId = pinnedConvId?.trim()
+      if (cleanPinnedId) {
+        query = query
+          .neq('status', 'blocked')
+          .or(`unread_by_owner.gt.0,id.eq.${cleanPinnedId}`)
+      } else {
+        query = query.gt('unread_by_owner', 0).neq('status', 'blocked')
+      }
     }
 
     const { data, error } = await query
@@ -104,14 +120,17 @@ export default function OwnerChatConsoleModal({
       setConversations(list)
       setSelectedConvId((prev) => {
         if (prev && list.some((c) => c.id === prev)) return prev
-        if (initialConversationId && list.some((c) => c.id === initialConversationId)) {
+        if (
+          initialConversationId &&
+          list.some((c) => c.id === initialConversationId)
+        ) {
           return initialConversationId
         }
         return list[0]?.id ?? null
       })
     }
     setLoadingConvs(false)
-  }, [userId, mode, supabase, initialConversationId])
+  }, [userId, mode, pinnedConvId, supabase, initialConversationId])
 
   useEffect(() => {
     if (!isOpen || !userId) return
