@@ -81,7 +81,10 @@ export default function VisitorChatWidget({
   const [showOriginalByMsgId, setShowOriginalByMsgId] = useState<Record<string, boolean>>({})
   const [sending, setSending] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [isOwnerTyping, setIsOwnerTyping] = useState(false)
+  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const lastTypingSentRef = useRef<number>(0)
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   const t = getChatTranslations(visitorLang)
@@ -103,7 +106,10 @@ export default function VisitorChatWidget({
   }, [ownerUserId, visitorLang])
 
   useEffect(() => {
-    if (!isOpen || !conversationId || !visitorToken) return
+    if (!isOpen || !conversationId || !visitorToken) {
+      setIsOwnerTyping(false)
+      return
+    }
 
     let active = true
 
@@ -138,14 +144,55 @@ export default function VisitorChatWidget({
           | ChatMessageItem
           | undefined
         if (!incoming?.id || incoming.conversation_id !== conversationId) return
+        if (incoming.sender_type === 'owner') {
+          if (typingTimeoutRef.current) {
+            clearTimeout(typingTimeoutRef.current)
+            typingTimeoutRef.current = null
+          }
+          setIsOwnerTyping(false)
+        }
         setMessages((prev) =>
           prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
         )
       })
+      .on('broadcast', { event: 'typing' }, (payload) => {
+        if (!active) return
+        const data = (payload?.payload ?? payload) as {
+          conversationId?: string
+          senderType?: string
+          isTyping?: boolean
+        }
+        if (
+          data?.conversationId !== conversationId ||
+          data?.senderType !== 'owner'
+        ) {
+          return
+        }
+        if (typingTimeoutRef.current) {
+          clearTimeout(typingTimeoutRef.current)
+          typingTimeoutRef.current = null
+        }
+        if (data.isTyping === false) {
+          setIsOwnerTyping(false)
+          return
+        }
+        setIsOwnerTyping(true)
+        typingTimeoutRef.current = setTimeout(() => {
+          if (active) setIsOwnerTyping(false)
+        }, 2500)
+      })
       .subscribe()
+
+    typingChannelRef.current = channel
 
     return () => {
       active = false
+      typingChannelRef.current = null
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current)
+        typingTimeoutRef.current = null
+      }
+      setIsOwnerTyping(false)
       void supabase.removeChannel(channel)
     }
   }, [isOpen, conversationId, visitorToken, supabase])
@@ -154,23 +201,49 @@ export default function VisitorChatWidget({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isOpen])
 
-  const notifyTyping = () => {
-    if (!conversationId) return
-    const now = Date.now()
-    if (now - lastTypingSentRef.current < 2000) return
-    lastTypingSentRef.current = now
-
-    fetch('/api/chat/typing', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        conversationId,
-        senderType: 'visitor',
-        visitorToken,
-        isTyping: true,
-      }),
-    }).catch(() => {})
+const emitVisitorTyping = (isTyping: boolean) => {
+  if (!conversationId) return
+  const payload = {
+    conversationId,
+    senderType: 'visitor' as const,
+    isTyping,
+    sentAt: Date.now(),
   }
+
+  const channel = typingChannelRef.current
+  if (channel) {
+    void channel.send({
+      type: 'broadcast',
+      event: 'typing',
+      payload,
+    })
+    return
+  }
+
+  fetch('/api/chat/typing', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      conversationId,
+      senderType: 'visitor',
+      visitorToken,
+      isTyping,
+    }),
+  }).catch(() => {})
+}
+
+const notifyTyping = (hasText = true) => {
+  if (!conversationId) return
+  if (!hasText) {
+    lastTypingSentRef.current = 0
+    emitVisitorTyping(false)
+    return
+  }
+  const now = Date.now()
+  if (now - lastTypingSentRef.current < 600) return
+  lastTypingSentRef.current = now
+  emitVisitorTyping(true)
+}
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -356,15 +429,26 @@ export default function VisitorChatWidget({
                 <div ref={bottomRef} />
               </div>
 
-              {errorMsg && <p className="text-xs text-rose-400 shrink-0">{errorMsg}</p>}
+              <div className="min-h-[18px] flex items-center justify-between gap-2 px-1 shrink-0">
+                {isOwnerTyping ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-blue-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                    <span>{t.chatTypingIndicator}</span>
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {errorMsg && <p className="text-xs text-rose-400">{errorMsg}</p>}
+              </div>
 
               <form onSubmit={handleSendMessage} className="flex items-center gap-2 shrink-0 pt-0.5">
                 <input
                   type="text"
                   value={draft}
                   onChange={(e) => {
-                    setDraft(e.target.value)
-                    notifyTyping()
+                    const nextVal = e.target.value
+                    setDraft(nextVal)
+                    notifyTyping(nextVal.trim().length > 0)
                   }}
                   placeholder={t.chatSendPlaceholder}
                   className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"

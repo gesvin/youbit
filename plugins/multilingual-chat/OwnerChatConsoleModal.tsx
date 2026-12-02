@@ -79,6 +79,11 @@ export default function OwnerChatConsoleModal({
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const [listFilter, setListFilter] = useState<'all' | 'pending'>('all')
+  const [isVisitorTyping, setIsVisitorTyping] = useState(false)
+  const ownerTypingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
+  const lastOwnerTypingSentRef = useRef<number>(0)
+  const visitorTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (!isOpen) {
@@ -91,46 +96,41 @@ export default function OwnerChatConsoleModal({
     setFeedback(null)
   }, [isOpen, initialConversationId])
 
-  const loadConversations = useCallback(async () => {
+const loadConversations = useCallback(async () => {
     if (!userId) return
     setLoadingConvs(true)
 
     let query = supabase
-      .from('chat_conversations')
-      .select(
-        'id, owner_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
-      )
-      .eq('owner_user_id', userId)
-      .order('last_message_at', { ascending: false })
+        .from('chat_conversations')
+        .select(
+            'id, owner_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
+        )
+        .eq('owner_user_id', userId)
+        .order('last_message_at', { ascending: false })
 
-    if (mode === 'pending') {
-      const cleanPinnedId = pinnedConvId?.trim()
-      if (cleanPinnedId) {
-        query = query
-          .neq('status', 'blocked')
-          .or(`unread_by_owner.gt.0,id.eq.${cleanPinnedId}`)
-      } else {
-        query = query.gt('unread_by_owner', 0).neq('status', 'blocked')
-      }
+    if (listFilter !== 'all') {
+        query = query.neq('status', 'blocked')
+    } else {
+        query = query.neq('status', 'blocked')
     }
 
     const { data, error } = await query
     if (!error && data) {
-      const list = data as OwnerChatConversationSummary[]
-      setConversations(list)
-      setSelectedConvId((prev) => {
-        if (prev && list.some((c) => c.id === prev)) return prev
-        if (
-          initialConversationId &&
-          list.some((c) => c.id === initialConversationId)
-        ) {
-          return initialConversationId
-        }
-        return list[0]?.id ?? null
-      })
+        const list = data as OwnerChatConversationSummary[]
+        setConversations(list)
+        setSelectedConvId((prev) => {
+            if (prev && list.some((c) => c.id === prev)) return prev
+            if (
+                initialConversationId &&
+                list.some((c) => c.id === initialConversationId)
+            ) {
+                return initialConversationId
+            }
+            return list[0]?.id ?? null
+        })
     }
     setLoadingConvs(false)
-  }, [userId, mode, pinnedConvId, supabase, initialConversationId])
+}, [userId, listFilter, supabase, initialConversationId])
 
   useEffect(() => {
     if (!isOpen || !userId) return
@@ -145,6 +145,7 @@ export default function OwnerChatConsoleModal({
 
     let active = true
     const convId = selectedConvId
+    let typingChannel: ReturnType<typeof supabase.channel> | null = null
 
     queueMicrotask(() => {
       if (active) setLoadingMsgs(true)
@@ -169,6 +170,45 @@ export default function OwnerChatConsoleModal({
         .eq('id', convId),
     ]).then(([msgsRes]) => {
       if (!active) return
+
+      const channel = supabase
+        .channel(`chat-conv-${convId}`, {
+          config: { broadcast: { ack: false } },
+        })
+        .on('broadcast', { event: 'typing' }, (payload) => {
+          if (!active) return
+          const data = (payload?.payload ?? payload) as {
+            conversationId?: string
+            senderType?: string
+            isTyping?: boolean
+          }
+          if (
+            data?.conversationId !== convId ||
+            data?.senderType !== 'visitor'
+          ) {
+            return
+          }
+
+          if (visitorTypingTimeoutRef.current) {
+            clearTimeout(visitorTypingTimeoutRef.current)
+            visitorTypingTimeoutRef.current = null
+          }
+
+          if (data.isTyping === false) {
+            setIsVisitorTyping(false)
+            return
+          }
+
+          setIsVisitorTyping(true)
+          visitorTypingTimeoutRef.current = setTimeout(() => {
+            if (active) setIsVisitorTyping(false)
+          }, 2500)
+        })
+        .subscribe()
+
+      typingChannel = channel
+      ownerTypingChannelRef.current = channel
+
       if (!msgsRes.error && msgsRes.data) {
         setMessages(msgsRes.data as OwnerChatMessage[])
       }
@@ -180,6 +220,15 @@ export default function OwnerChatConsoleModal({
 
     return () => {
       active = false
+      ownerTypingChannelRef.current = null
+      if (visitorTypingTimeoutRef.current) {
+        clearTimeout(visitorTypingTimeoutRef.current)
+        visitorTypingTimeoutRef.current = null
+      }
+      setIsVisitorTyping(false)
+      if (typingChannel) {
+        void supabase.removeChannel(typingChannel)
+      }
     }
   }, [isOpen, selectedConvId, supabase])
 
@@ -204,6 +253,13 @@ export default function OwnerChatConsoleModal({
               prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
             )
             if (incoming.sender_type === 'visitor') {
+                if (incoming.sender_type === 'visitor') {
+                    if (visitorTypingTimeoutRef.current) {
+                        clearTimeout(visitorTypingTimeoutRef.current)
+                        visitorTypingTimeoutRef.current = null
+                    }
+                    setIsVisitorTyping(false)
+                }
               void supabase
                 .from('chat_messages')
                 .update({ read_by_owner: true })
@@ -239,18 +295,24 @@ export default function OwnerChatConsoleModal({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, selectedConvId, isOpen])
+  }, [messages, isVisitorTyping, selectedConvId, isOpen])
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return conversations
     return conversations.filter((c) => {
+      if (listFilter === 'pending') {
+        const unread = Math.max(0, Number(c.unread_by_owner ?? 0))
+        if (unread === 0 && c.id !== pinnedConvId) {
+          return false
+        }
+      }
+      if (!q) return true
       const name = (c.visitor_name || '').toLowerCase()
       const preview = (c.last_message_preview || '').toLowerCase()
       const visitorLang = (c.visitor_language || '').toLowerCase()
       return name.includes(q) || preview.includes(q) || visitorLang.includes(q)
     })
-  }, [conversations, searchQuery])
+  }, [conversations, listFilter, pinnedConvId, searchQuery])
 
   const selectedConversation = useMemo(
     () => conversations.find((c) => c.id === selectedConvId) ?? null,
@@ -263,6 +325,47 @@ export default function OwnerChatConsoleModal({
     setFeedback(null)
   }
 
+  const emitOwnerTyping = (isTyping: boolean) => {
+    if (!selectedConvId) return
+    const payload = {
+      conversationId: selectedConvId,
+      senderType: 'owner' as const,
+      isTyping,
+      sentAt: Date.now(),
+    }
+
+    if (ownerTypingChannelRef.current) {
+      void ownerTypingChannelRef.current.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload,
+      })
+    }
+
+    fetch('/api/chat/typing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        conversationId: selectedConvId,
+        senderType: 'owner',
+        isTyping,
+      }),
+    }).catch(() => {})
+  }
+
+  const notifyOwnerTyping = (hasText: boolean) => {
+    if (!selectedConvId) return
+    if (!hasText) {
+      lastOwnerTypingSentRef.current = 0
+      emitOwnerTyping(false)
+      return
+    }
+    const now = Date.now()
+    if (now - lastOwnerTypingSentRef.current < 600) return
+    lastOwnerTypingSentRef.current = now
+    emitOwnerTyping(true)
+  }
+  
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanText = replyText.trim()
@@ -271,6 +374,9 @@ export default function OwnerChatConsoleModal({
 
     setSendingReply(true)
     setFeedback(null)
+
+    lastOwnerTypingSentRef.current = 0
+    emitOwnerTyping(false)
 
     try {
       const res = await fetch('/api/chat/messages', {
@@ -390,6 +496,36 @@ export default function OwnerChatConsoleModal({
                   placeholder={chatT.chatSearchPlaceholder}
                   className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setListFilter('all')}
+                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                    listFilter === 'all'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+                  }`}
+                >
+                  {lang === 'es' ? 'Todas' : 'All'} ({conversations.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setListFilter('pending')}
+                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                    listFilter === 'pending'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
+                  }`}
+                >
+                  {chatT.chatPendingBadgeLabel} (
+                  {
+                    conversations.filter(
+                      (c) => Math.max(0, Number(c.unread_by_owner ?? 0)) > 0
+                    ).length
+                  }
+                  )
+                </button>
               </div>
             </div>
 
@@ -600,11 +736,17 @@ export default function OwnerChatConsoleModal({
                   <div ref={bottomRef} />
                 </div>
 
-                {feedback && (
-                  <p className="px-4 pb-1 text-xs text-rose-400 shrink-0">
-                    {feedback}
-                  </p>
-                )}
+                <div className="min-h-[20px] px-4 py-1 flex items-center justify-between gap-2 shrink-0 bg-slate-900/60 border-t border-slate-800/50">
+                  {isVisitorTyping ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-blue-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                      <span>{chatT.chatTypingIndicator}</span>
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  {feedback && <p className="text-xs text-rose-400">{feedback}</p>}
+                </div>
 
                 {/* Caja de envío */}
                 <form
@@ -615,7 +757,11 @@ export default function OwnerChatConsoleModal({
                     type="text"
                     value={replyText}
                     disabled={selectedConversation.status === 'blocked'}
-                    onChange={(e) => setReplyText(e.target.value)}
+                    onChange={(e) => {
+                        const nextVal = e.target.value
+                        setReplyText(nextVal)
+                        notifyOwnerTyping(nextVal.trim().length > 0)
+                    }}
                     placeholder={chatT.chatSendPlaceholder}
                     className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                   />

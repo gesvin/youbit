@@ -19,7 +19,19 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminClient()
-    const channel = supabase.channel(`chat:${conversationId}`)
+    const channel = supabase.channel(`chat-conv-${conversationId}`, {
+      config: { broadcast: { ack: false } },
+    })
+
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => resolve(), 1200)
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    })
 
     await channel.send({
       type: 'broadcast',
