@@ -13,11 +13,13 @@ import {
   ChevronDown,
   ChevronUp,
   Settings2,
+  MessageSquare,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { translations, getInitialLanguage } from '@/lib/i18n'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
+import OwnerChatConsoleModal from '@/plugins/multilingual-chat/OwnerChatConsoleModal'
 import {
   PLUGIN_CATEGORIES,
   PLUGINS_REGISTRY,
@@ -137,6 +139,12 @@ export default function AppsPage() {
   const [visibility, setVisibility] = useState<ChatVisibility>('public')
   const [autoTranslate, setAutoTranslate] = useState<boolean>(true)
   const [savingConfig, setSavingConfig] = useState(false)
+
+  // Consola estilo WhatsApp para Chat Multilingüe (todas las conversaciones)
+  const [isChatConsoleOpen, setIsChatConsoleOpen] = useState(false)
+  const [consoleInitialConvId, setConsoleInitialConvId] = useState<string | null>(
+    null
+  )
 
   useEffect(() => {
     const initialLang = getInitialLanguage()
@@ -398,14 +406,27 @@ export default function AppsPage() {
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </Link>
                     ) : isChatPlugin ? (
-                      <button
-                        type="button"
-                        onClick={openChatConfigModal}
-                        className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors cursor-pointer"
-                      >
-                        <Settings2 className="w-3.5 h-3.5 text-blue-400" />
-                        <span>{chatT.chatConfigureButton}</span>
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConsoleInitialConvId(null)
+                            setIsChatConsoleOpen(true)
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>{chatT.chatOpenInboxButton}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={openChatConfigModal}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          <Settings2 className="w-3.5 h-3.5 text-blue-400" />
+                          <span>{chatT.chatConfigureButton}</span>
+                        </button>
+                      </div>
                     ) : null}
                   </div>
                 )
@@ -617,6 +638,19 @@ export default function AppsPage() {
             </form>
           </div>
         </div>
+      )}
+      {userId && (
+        <OwnerChatConsoleModal
+          isOpen={isChatConsoleOpen}
+          onClose={() => {
+            setIsChatConsoleOpen(false)
+            void loadUserPlugins()
+          }}
+          userId={userId}
+          lang={lang}
+          initialConversationId={consoleInitialConvId}
+          mode="all"
+        />
       )}
     </main>
   )

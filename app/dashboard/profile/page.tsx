@@ -5,15 +5,19 @@ import React, { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import AvatarSelector from '@/components/AvatarSelector'
 import Image from 'next/image'
-import { Globe, MessageCircle, Link, Mail, ExternalLink } from 'lucide-react'
-import { useRouter } from 'next/navigation' // <-- Añadir importación
+import { Globe, MessageCircle, Link, Mail, ExternalLink, ScanLine } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { updateProfile } from './actions'
+import QRScannerModal from '@/components/QRScannerModal'
+import { translations, getInitialLanguage } from '@/lib/i18n'
 
 export default function ProfilePage() {
   const supabase = createClient()
   const router = useRouter() // <-- Instanciar router
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
+  const [isScannerOpen, setIsScannerOpen] = useState(false)
+  const [lang, setLang] = useState<'es' | 'en'>('es')
 
   const [formData, setFormData] = useState({
     username: '',
@@ -27,6 +31,10 @@ export default function ProfilePage() {
     social_links: { linkedin: '', instagram: '', twitter: '', website: '' }
   })
 
+  useEffect(() => {
+    setLang(getInitialLanguage())
+  }, [])
+  
   useEffect(() => {
     async function loadProfile() {
       const { data: { user } } = await supabase.auth.getUser()
@@ -143,18 +151,27 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            {/* Botón para ver la Tarjeta Pública en tiempo real */}
+            {/* Botones de acción rápida: Ver Tarjeta Pública y Escanear QR */}
             {formData.username && (
-              <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <a
                   href={`/u/${formData.username}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/80 shadow-sm transition-all"
+                  className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-blue-400 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/80 shadow-sm transition-all"
                 >
-                  <ExternalLink className="w-4 h-4" />
+                  <ExternalLink className="w-4 h-4 shrink-0" />
                   <span>Ver Tarjeta Pública</span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={() => setIsScannerOpen(true)}
+                  className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/80 shadow-sm transition-all cursor-pointer"
+                >
+                  <ScanLine className="w-4 h-4 text-blue-400 shrink-0" />
+                  <span>{translations[lang].scanQrButton}</span>
+                </button>
               </div>
             )}
 
@@ -382,6 +399,11 @@ export default function ProfilePage() {
 
         </div>
       </div>
+      <QRScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        lang={lang}
+      />
     </main>
   )
 }
