@@ -525,6 +525,19 @@ export async function POST(req: NextRequest) {
       })
     }
 
+    // Emitir mensaje en tiempo real por Broadcast al canal de la conversación
+    try {
+      const broadcastChannel = supabase.channel(`chat-conv-${conversationId}`)
+      await broadcastChannel.send({
+        type: 'broadcast',
+        event: 'new_message',
+        payload: { message: insertedMessage },
+      })
+      void supabase.removeChannel(broadcastChannel)
+    } catch {
+      // No bloquear la respuesta HTTP si el broadcast falla; el cliente puede sincronizar al abrir/enviar
+    }
+
     return NextResponse.json({
       message: insertedMessage,
       conversationId,

@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageCircle, Send, Languages, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
-import { createClient as createSupabaseJsClient } from '@supabase/supabase-js'
 import { createPortal } from 'react-dom'
 
 interface VisitorChatWidgetProps {
@@ -74,24 +73,6 @@ export default function VisitorChatWidget({
     return existingToken
   })
 
-  const visitorSupabase = useMemo(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    return createSupabaseJsClient(url, anonKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-      global: {
-        headers: visitorToken ? { 'x-visitor-token': visitorToken } : {},
-      },
-      realtime: {
-        headers: visitorToken ? { 'x-visitor-token': visitorToken } : {},
-      },
-    })
-  }, [visitorToken])
-
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [visitorName, setVisitorName] = useState<string>('')
   const [visitorEmail, setVisitorEmail] = useState<string>('')
@@ -125,43 +106,49 @@ export default function VisitorChatWidget({
     if (!isOpen || !conversationId || !visitorToken) return
 
     let active = true
-    visitorSupabase
-      .from('chat_messages')
-      .select(
-        'id, conversation_id, sender_type, original_text, original_lang, translated_text, translated_lang, was_translated, created_at'
-      )
-      .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true })
-      .then(({ data, error }) => {
-        if (!active || error || !data) return
-        setMessages(data as ChatMessageItem[])
-      })
 
-    const channel = visitorSupabase
-      .channel(`visitor-chat-${conversationId}-${visitorToken.slice(0, 8)}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'chat_messages',
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          if (!active) return
-          const incoming = payload.new as ChatMessageItem
-          setMessages((prev) =>
-            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
-          )
-        }
-      )
+    const syncMessages = async () => {
+      try {
+        const params = new URLSearchParams({
+          conversationId,
+          visitorToken,
+          limit: '40',
+        })
+        const res = await fetch(`/api/chat/messages?${params.toString()}`, {
+          cache: 'no-store',
+        })
+        if (!active || !res.ok) return
+        const data = await res.json().catch(() => ({}))
+        if (!active || !Array.isArray(data?.messages)) return
+        setMessages(data.messages as ChatMessageItem[])
+      } catch {
+        // Sin bloqueo si falla la sincronización puntual
+      }
+    }
+
+    void syncMessages()
+
+    const channel = supabase
+      .channel(`chat-conv-${conversationId}`, {
+        config: { broadcast: { ack: false } },
+      })
+      .on('broadcast', { event: 'new_message' }, (payload) => {
+        if (!active) return
+        const incoming = (payload?.payload?.message ?? payload?.message) as
+          | ChatMessageItem
+          | undefined
+        if (!incoming?.id || incoming.conversation_id !== conversationId) return
+        setMessages((prev) =>
+          prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+        )
+      })
       .subscribe()
 
     return () => {
       active = false
-      void visitorSupabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
-  }, [isOpen, conversationId, visitorToken, visitorSupabase])
+  }, [isOpen, conversationId, visitorToken, supabase])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
