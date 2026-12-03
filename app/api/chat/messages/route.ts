@@ -490,9 +490,17 @@ export async function POST(req: NextRequest) {
         last_message_preview: previewText,
         last_message_at: new Date().toISOString(),
         unread_by_owner:
-          senderType === 'visitor' ? currentUnread + 1 : currentUnread,
+          senderType === 'visitor' ? currentUnread + 1 : 0,
       })
       .eq('id', conversationId)
+
+    if (senderType === 'owner') {
+      await supabase
+        .from('chat_messages')
+        .update({ read_by_owner: true })
+        .eq('conversation_id', conversationId)
+        .eq('read_by_owner', false)
+    }
 
     // Persistir contador de traducciones y ciclo si cambió
     if (

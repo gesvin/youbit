@@ -297,12 +297,23 @@ const loadConversations = useCallback(async () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isVisitorTyping, selectedConvId, isOpen])
 
+  const pendingConversationsCount = useMemo(
+    () =>
+      conversations.filter(
+        (c) =>
+          c.status !== 'blocked' &&
+          Math.max(0, Number(c.unread_by_owner ?? 0)) > 0
+      ).length,
+    [conversations]
+  )
+
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return conversations.filter((c) => {
       if (listFilter === 'pending') {
         const unread = Math.max(0, Number(c.unread_by_owner ?? 0))
-        if (unread === 0 && c.id !== pinnedConvId) {
+        const isStillPinnedPending = c.id === pinnedConvId && unread > 0
+        if (unread === 0 && !isStillPinnedPending) {
           return false
         }
       }
@@ -410,6 +421,12 @@ const loadConversations = useCallback(async () => {
       }
 
       setReplyText('')
+      setPinnedConvId((prev) => (prev === selectedConvId ? null : prev))
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === selectedConvId ? { ...c, unread_by_owner: 0 } : c
+        )
+      )
       await loadConversations()
     } catch {
       setFeedback(
@@ -446,7 +463,7 @@ const loadConversations = useCallback(async () => {
   if (!isOpen || typeof document === 'undefined') return null
 
   const headerTitle =
-    mode === 'pending'
+    mode === 'pending' && listFilter === 'pending' && pendingConversationsCount > 0
       ? chatT.chatPendingConversationsLabel
       : chatT.chatInboxTitle
 
@@ -518,13 +535,7 @@ const loadConversations = useCallback(async () => {
                       : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
                   }`}
                 >
-                  {chatT.chatPendingBadgeLabel} (
-                  {
-                    conversations.filter(
-                      (c) => Math.max(0, Number(c.unread_by_owner ?? 0)) > 0
-                    ).length
-                  }
-                  )
+                  {chatT.chatPendingBadgeLabel} ({pendingConversationsCount})                  
                 </button>
               </div>
             </div>

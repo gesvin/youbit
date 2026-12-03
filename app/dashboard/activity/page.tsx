@@ -23,8 +23,10 @@ export default function ActivityPage() {
   }, [])
 
   const loadPendingActivity = useCallback(
-    async (uid: string) => {
-      setLoading(true)
+    async (uid: string, options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setLoading(true)
+      }
       const { data, error } = await supabase
         .from('chat_conversations')
         .select(
@@ -38,7 +40,9 @@ export default function ActivityPage() {
       if (!error && data) {
         setPendingChats(data as OwnerChatConversationSummary[])
       }
-      setLoading(false)
+      if (!options?.silent) {
+        setLoading(false)
+      }
     },
     [supabase]
   )
@@ -182,8 +186,13 @@ export default function ActivityPage() {
         <OwnerChatConsoleModal
           isOpen={isConsoleOpen}
           onClose={() => {
+            const closedConvId = activeConvId
             setIsConsoleOpen(false)
-            void loadPendingActivity(userId)
+            setActiveConvId(null)
+            if (closedConvId) {
+              setPendingChats((prev) => prev.filter((c) => c.id !== closedConvId))
+            }
+            void loadPendingActivity(userId, { silent: true })
           }}
           userId={userId}
           lang={lang}
