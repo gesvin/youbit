@@ -9,6 +9,21 @@ import OwnerChatConsoleModal, {
   type OwnerChatConversationSummary,
 } from '@/plugins/multilingual-chat/OwnerChatConsoleModal'
 
+interface IncomingConnectionRequest {
+  id: string
+  requester_id: string
+  recipient_id: string
+  source: string | null
+  status: 'pending' | 'accepted' | 'rejected'
+  created_at: string
+  requester: {
+    id: string
+    username: string | null
+    full_name: string | null
+    avatar_url: string | null
+  } | null
+}
+
 export default function ActivityPage() {
   const supabase = useMemo(() => createClient(), [])
   const [lang, setLang] = useState<'es' | 'en'>('es')
@@ -17,6 +32,8 @@ export default function ActivityPage() {
   const [pendingChats, setPendingChats] = useState<OwnerChatConversationSummary[]>([])
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
+  const [incomingInvites, setIncomingInvites] = useState<IncomingConnectionRequest[]>([])
+  const [processingInviteId, setProcessingInviteId] = useState<string | null>(null)
 
   useEffect(() => {
     setLang(getInitialLanguage())
@@ -27,25 +44,79 @@ export default function ActivityPage() {
       if (!options?.silent) {
         setLoading(true)
       }
-      const { data, error } = await supabase
-        .from('chat_conversations')
-        .select(
-          'id, owner_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
-        )
-        .eq('owner_user_id', uid)
-        .gt('unread_by_owner', 0)
-        .neq('status', 'blocked')
-        .order('last_message_at', { ascending: false })
 
-      if (!error && data) {
-        setPendingChats(data as OwnerChatConversationSummary[])
+      const [chatsRes, invitesRes] = await Promise.all([
+        supabase
+          .from('chat_conversations')
+          .select(
+            'id, owner_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
+          )
+          .eq('owner_user_id', uid)
+          .gt('unread_by_owner', 0)
+          .neq('status', 'blocked')
+          .order('last_message_at', { ascending: false }),
+        supabase
+          .from('connection_requests')
+          .select(
+            'id, requester_id, recipient_id, source, status, created_at, requester:requester_id(id, username, full_name, avatar_url)'
+          )
+          .eq('recipient_id', uid)
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false }),
+      ])
+
+      if (!chatsRes.error && chatsRes.data) {
+        setPendingChats(chatsRes.data as OwnerChatConversationSummary[])
       }
+      if (!invitesRes.error && invitesRes.data) {
+        const normalized = (invitesRes.data as any[]).map((row) => ({
+          ...row,
+          requester: Array.isArray(row.requester) ? row.requester[0] ?? null : row.requester ?? null,
+        })) as IncomingConnectionRequest[]
+        setIncomingInvites(normalized)
+      }
+
       if (!options?.silent) {
         setLoading(false)
       }
     },
     [supabase]
   )
+
+  const handleAcceptInvite = async (requestId: string) => {
+    if (!userId || processingInviteId) return
+    setProcessingInviteId(requestId)
+    setIncomingInvites((prev) => prev.filter((item) => item.id !== requestId))
+
+    const { error } = await supabase.rpc('accept_connection_request', {
+      p_request_id: requestId,
+    })
+
+    setProcessingInviteId(null)
+    if (error) {
+      void loadPendingActivity(userId, { silent: true })
+    }
+  }
+
+  const handleRejectInvite = async (requestId: string) => {
+    if (!userId || processingInviteId) return
+    setProcessingInviteId(requestId)
+    setIncomingInvites((prev) => prev.filter((item) => item.id !== requestId))
+
+    const { error } = await supabase
+      .from('connection_requests')
+      .update({
+        status: 'rejected',
+        responded_at: new Date().toISOString(),
+      })
+      .eq('id', requestId)
+      .eq('recipient_id', userId)
+
+    setProcessingInviteId(null)
+    if (error) {
+      void loadPendingActivity(userId, { silent: true })
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -133,50 +204,50 @@ export default function ActivityPage() {
         ) : (
           <section className="space-y-3">
             <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              {chatT.chatPendingConversationsLabel} ({pendingChats.length})
+              {lang === 'es' ? 'Invitaciones de conexión' : 'Connection requests'} ({incomingInvites.length})
             </h2>
 
             <div className="space-y-2.5">
-              {pendingChats.map((conv) => (
-                <div
-                  key={conv.id}
-                  className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-md"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
-                      <MessageSquare className="w-4 h-4 text-blue-400" />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-semibold text-white truncate">
-                          {conv.visitor_name ||
-                            (lang === 'es' ? 'Visitante' : 'Visitor')}
-                        </p>
-                        {conv.visitor_language && (
-                          <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                            {conv.visitor_language}
-                          </span>
-                        )}
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white">
-                          {conv.unread_by_owner ?? 1}
-                        </span>
-                      </div>
+              {incomingInvites.map((invite) => {
+                const displayName =
+                  invite.requester?.full_name ||
+                  (invite.requester?.username ? `@${invite.requester.username}` : 'Usuario')
+                const isBusy = processingInviteId === invite.id
+
+                return (
+                  <div
+                    key={invite.id}
+                    className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold text-white truncate">{displayName}</p>
                       <p className="text-xs text-slate-400 truncate">
-                        {conv.last_message_preview || ''}
+                        {invite.requester?.username ? `@${invite.requester.username} · ` : ''}
+                        {invite.source === 'qr' ? 'Vía QR' : 'Vía perfil'}
                       </p>
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenPendingChat(conv.id)}
-                    className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors cursor-pointer"
-                  >
-                    <span>{t.activityReviewAction}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRejectInvite(invite.id)}
+                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {lang === 'es' ? 'Rechazar' : 'Decline'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleAcceptInvite(invite.id)}
+                        className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {lang === 'es' ? 'Aceptar' : 'Accept'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}

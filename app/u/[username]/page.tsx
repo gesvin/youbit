@@ -11,6 +11,7 @@ import { Sparkles } from 'lucide-react'
 import ProfileOfflineSync from '@/components/ProfileOfflineSync'
 import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
+import ConnectRequestButton from '@/components/ConnectRequestButton'
 
 // Permitir ruta bloqueante para evitar conflictos con el caché en desarrollo
 export const instant = false
@@ -198,6 +199,12 @@ END:VCARD`
               </a>
             )}
           </div>
+
+          <ConnectRequestButton
+            targetUserId={profile.id}
+            targetUsername={profile.username}
+            source="profile_link"
+          />
 
           {/* Redes Sociales Individuales */}
           <div className="flex flex-wrap justify-center gap-2 pt-3 border-t border-slate-800/80">
