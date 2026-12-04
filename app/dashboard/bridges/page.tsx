@@ -5,7 +5,8 @@ import React, { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import Logo from '@/components/Logo'
 import Image from 'next/image'
-import { Search, CheckCircle, Users, Sparkles, Send } from 'lucide-react'
+import Link from 'next/link'
+import { Search, CheckCircle, Users, Sparkles, Send, BookUser } from 'lucide-react'
 
 interface Contact {
   id: string
@@ -128,6 +129,15 @@ export default function BridgesPage() {
         
         {/* Cabecera */}
         <div className="flex flex-col items-center space-y-2">
+          <div className="flex justify-end">
+          <Link
+            href="/dashboard/contacts"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors"
+          >
+            <BookUser className="w-3.5 h-3.5 text-blue-400" />
+            <span>Ver Agenda</span>
+          </Link>
+        </div>
           <Logo size="sm" variant="light" />
           <h1 className="text-2xl font-bold text-center">Creador de Puentes</h1>
           <p className="text-xs text-slate-400 text-center max-w-md">

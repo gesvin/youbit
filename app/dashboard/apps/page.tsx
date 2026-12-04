@@ -8,6 +8,7 @@ import {
   Languages,
   Sparkles,
   Gamepad2,
+  BookUser,
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
@@ -341,7 +342,37 @@ export default function AppsPage() {
                 : 'You have no active apps yet.'}
             </div>
           ) : (
+            
             <div className="grid grid-cols-1 gap-3">
+            <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-4 shadow-md">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0">
+                  <BookUser className="w-5 h-5 text-blue-400" />
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-semibold text-white">
+                      {t.navContacts}
+                    </h3>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {t.appsActiveBadge}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 line-clamp-2">
+                    {t.contactsPageSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/dashboard/contacts"
+                className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
+              >
+                <span>{t.appsOpenButton}</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
               {activePlugins.map((plugin) => {
                 const copy = PLUGIN_COPY[plugin.id]?.[lang]
                 const isChatPlugin = plugin.id === 'multilingual_chat'
