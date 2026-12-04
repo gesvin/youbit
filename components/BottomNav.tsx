@@ -1,7 +1,7 @@
 // components/BottomNav.tsx
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { User, Bell, LayoutGrid, Settings } from 'lucide-react'
@@ -13,35 +13,51 @@ export default function BottomNav() {
   const supabase = useMemo(() => createClient(), [])
   const [lang, setLang] = useState<'es' | 'en'>('es')
   const [pendingCount, setPendingCount] = useState<number>(0)
+  const [userId, setUserId] = useState<string | null>(null)
 
   useEffect(() => {
     setLang(getInitialLanguage())
   }, [])
 
+  const fetchPendingCount = useCallback(
+    async (targetUserId: string) => {
+      const [chatsRes, incomingInvitesRes] = await Promise.all([
+        supabase
+          .from('chat_conversations')
+          .select('unread_by_owner')
+          .eq('owner_user_id', targetUserId)
+          .gt('unread_by_owner', 0)
+          .neq('status', 'blocked'),
+        supabase
+          .from('connection_requests')
+          .select('id', { count: 'exact', head: true })
+          .eq('recipient_id', targetUserId)
+          .eq('status', 'pending'),
+      ])
+
+      const unreadChatsTotal = (chatsRes.data ?? []).reduce(
+        (acc, row) => acc + Math.max(0, Number(row.unread_by_owner ?? 0)),
+        0
+      )
+      const incomingPendingTotal = Math.max(
+        0,
+        Number(incomingInvitesRes.count ?? 0)
+      )
+
+      setPendingCount(unreadChatsTotal + incomingPendingTotal)
+    },
+    [supabase]
+  )
+
   useEffect(() => {
     if (pathname === '/login') return
 
     let active = true
-    let uid: string | null = null
-
-    const fetchPendingCount = async (targetUserId: string) => {
-      const { data } = await supabase
-        .from('chat_conversations')
-        .select('unread_by_owner')
-        .eq('owner_user_id', targetUserId)
-        .gt('unread_by_owner', 0)
-
-      if (!active || !data) return
-      const total = data.reduce(
-        (acc, row) => acc + Math.max(0, Number(row.unread_by_owner ?? 0)),
-        0
-      )
-      setPendingCount(total)
-    }
 
     supabase.auth.getUser().then(({ data }) => {
       if (!active) return
-      uid = data.user?.id ?? null
+      const uid = data.user?.id ?? null
+      setUserId(uid)
       if (uid) {
         void fetchPendingCount(uid)
       } else {
@@ -49,28 +65,46 @@ export default function BottomNav() {
       }
     })
 
+    return () => {
+      active = false
+    }
+  }, [pathname, supabase, fetchPendingCount])
+
+  useEffect(() => {
+    if (pathname === '/login' || !userId) return
+
     const channel = supabase
-      .channel('bottom-nav-activity-badge')
+      .channel(`bottom-nav-activity-badge-${userId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'chat_conversations',
+          filter: `owner_user_id=eq.${userId}`,
         },
         () => {
-          if (uid) {
-            void fetchPendingCount(uid)
-          }
+          void fetchPendingCount(userId)
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'connection_requests',
+          filter: `recipient_id=eq.${userId}`,
+        },
+        () => {
+          void fetchPendingCount(userId)
         }
       )
       .subscribe()
 
     return () => {
-      active = false
       void supabase.removeChannel(channel)
     }
-  }, [pathname, supabase])
+  }, [pathname, userId, supabase, fetchPendingCount])
 
   if (pathname === '/login') return null
 
