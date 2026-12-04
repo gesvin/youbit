@@ -149,7 +149,19 @@ export default function ActivityPage() {
           filter: `owner_user_id=eq.${userId}`,
         },
         () => {
-          void loadPendingActivity(userId)
+          void loadPendingActivity(userId, { silent: true })
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'connection_requests',
+          filter: `recipient_id=eq.${userId}`,
+        },
+        () => {
+          void loadPendingActivity(userId, { silent: true })
         }
       )
       .subscribe()
@@ -195,61 +207,110 @@ export default function ActivityPage() {
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-5 text-xs text-slate-400">
             {t.checkingSession}
           </div>
-        ) : pendingChats.length === 0 ? (
+        ) : pendingChats.length === 0 && incomingInvites.length === 0 ? (
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-6 text-center space-y-1">
             <p className="text-sm font-medium text-slate-300">
               {t.activityEmptyState}
             </p>
           </div>
         ) : (
-          <section className="space-y-3">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              {lang === 'es' ? 'Invitaciones de conexión' : 'Connection requests'} ({incomingInvites.length})
-            </h2>
+          <div className="space-y-6">
+            {incomingInvites.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  {lang === 'es' ? 'Invitaciones de conexión' : 'Connection requests'} ({incomingInvites.length})
+                </h2>
 
-            <div className="space-y-2.5">
-              {incomingInvites.map((invite) => {
-                const displayName =
-                  invite.requester?.full_name ||
-                  (invite.requester?.username ? `@${invite.requester.username}` : 'Usuario')
-                const isBusy = processingInviteId === invite.id
+                <div className="space-y-2.5">
+                  {incomingInvites.map((invite) => {
+                    const displayName =
+                      invite.requester?.full_name ||
+                      (invite.requester?.username ? `@${invite.requester.username}` : 'Usuario')
+                    const isBusy = processingInviteId === invite.id
 
-                return (
-                  <div
-                    key={invite.id}
-                    className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-semibold text-white truncate">{displayName}</p>
-                      <p className="text-xs text-slate-400 truncate">
-                        {invite.requester?.username ? `@${invite.requester.username} · ` : ''}
-                        {invite.source === 'qr' ? 'Vía QR' : 'Vía perfil'}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleRejectInvite(invite.id)}
-                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                    return (
+                      <div
+                        key={invite.id}
+                        className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md"
                       >
-                        {lang === 'es' ? 'Rechazar' : 'Decline'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleAcceptInvite(invite.id)}
-                        className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
-                      >
-                        {lang === 'es' ? 'Aceptar' : 'Accept'}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-semibold text-white truncate">{displayName}</p>
+                          <p className="text-xs text-slate-400 truncate">
+                            {invite.requester?.username ? `@${invite.requester.username} · ` : ''}
+                            {invite.source === 'qr' ? 'Vía QR' : 'Vía perfil'}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRejectInvite(invite.id)}
+                            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {lang === 'es' ? 'Rechazar' : 'Decline'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleAcceptInvite(invite.id)}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {lang === 'es' ? 'Aceptar' : 'Accept'}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+
+            {pendingChats.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  {chatT.chatPendingConversationsLabel} ({pendingChats.length})
+                </h2>
+
+                <div className="space-y-2.5">
+                  {pendingChats.map((chat) => (
+                    <button
+                      key={chat.id}
+                      type="button"
+                      onClick={() => handleOpenPendingChat(chat.id)}
+                      className="w-full text-left bg-[#1E293B] hover:bg-slate-800/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <MessageSquare className="w-4 h-4 text-blue-400 shrink-0" />
+                          <span className="text-sm font-semibold text-white truncate">
+                            {chat.visitor_name || (lang === 'es' ? 'Visitante' : 'Visitor')}
+                          </span>
+                          {chat.visitor_language && (
+                            <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                              {chat.visitor_language}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 truncate">
+                          {chat.last_message_preview || chatT.chatNoMessagesInThread}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {Math.max(0, Number(chat.unread_by_owner ?? 0)) > 0 && (
+                          <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
+                            {chat.unread_by_owner}
+                          </span>
+                        )}
+                        <ArrowUpRight className="w-4 h-4 text-slate-400" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </div>
 
