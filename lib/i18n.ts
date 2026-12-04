@@ -99,6 +99,8 @@ export const translations = {
     contactsOutgoingPendingTitle: 'Invitaciones enviadas pendientes',
     contactsEmptyPending: 'No tienes invitaciones de conexión pendientes en este momento.',
     contactsPendingSentBadge: 'Pendiente de respuesta',
+    activityOutgoingInvitesTitle: 'Invitaciones enviadas',
+    activityOutgoingEmptyState: 'No tienes invitaciones enviadas pendientes.',
   },
   en: {
     loginTitle: 'Sign In',
@@ -197,6 +199,8 @@ export const translations = {
     contactsOutgoingPendingTitle: 'Pending sent requests',
     contactsEmptyPending: 'You have no pending connection requests right now.',
     contactsPendingSentBadge: 'Awaiting response',
+    activityOutgoingInvitesTitle: 'Sent invitations',
+    activityOutgoingEmptyState: 'You have no pending sent invitations.',
   }
 }
 
