@@ -30,24 +30,60 @@ export default function BottomNav() {
           .neq('status', 'blocked'),
         supabase
           .from('connection_requests')
-          .select('id', { count: 'exact', head: true })
+          .select('id')
           .eq('recipient_id', targetUserId)
           .eq('status', 'pending'),
       ])
+
+      if (chatsRes.error || incomingInvitesRes.error) {
+        return
+      }
 
       const unreadChatsTotal = (chatsRes.data ?? []).reduce(
         (acc, row) => acc + Math.max(0, Number(row.unread_by_owner ?? 0)),
         0
       )
-      const incomingPendingTotal = Math.max(
-        0,
-        Number(incomingInvitesRes.count ?? 0)
-      )
+      const incomingPendingTotal = (incomingInvitesRes.data ?? []).length
 
       setPendingCount(unreadChatsTotal + incomingPendingTotal)
     },
     [supabase]
   )
+
+  useEffect(() => {
+    if (pathname === '/login') return
+
+    let active = true
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return
+      const uid = data.user?.id ?? null
+      setUserId(uid)
+      if (uid) {
+        void fetchPendingCount(uid)
+      } else {
+        setPendingCount(0)
+      }
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      const uid = session?.user?.id ?? null
+      setUserId(uid)
+      if (uid) {
+        void fetchPendingCount(uid)
+      } else {
+        setPendingCount(0)
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [pathname, supabase, fetchPendingCount])
 
   useEffect(() => {
     if (pathname === '/login' || !userId) return
