@@ -73,6 +73,18 @@ export default function BottomNav() {
   useEffect(() => {
     if (pathname === '/login' || !userId) return
 
+    void fetchPendingCount(userId)
+
+    const refreshCount = () => {
+      void fetchPendingCount(userId)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshCount()
+      }
+    }
+
     const channel = supabase
       .channel(`bottom-nav-activity-badge-${userId}`)
       .on(
@@ -83,9 +95,7 @@ export default function BottomNav() {
           table: 'chat_conversations',
           filter: `owner_user_id=eq.${userId}`,
         },
-        () => {
-          void fetchPendingCount(userId)
-        }
+        refreshCount
       )
       .on(
         'postgres_changes',
@@ -95,13 +105,20 @@ export default function BottomNav() {
           table: 'connection_requests',
           filter: `recipient_id=eq.${userId}`,
         },
-        () => {
-          void fetchPendingCount(userId)
-        }
+        refreshCount
       )
       .subscribe()
 
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', refreshCount)
+    window.addEventListener('online', refreshCount)
+    window.addEventListener('youbit:activity-sync', refreshCount)
+
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', refreshCount)
+      window.removeEventListener('online', refreshCount)
+      window.removeEventListener('youbit:activity-sync', refreshCount)
       void supabase.removeChannel(channel)
     }
   }, [pathname, userId, supabase, fetchPendingCount])

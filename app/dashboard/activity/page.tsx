@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Bell, MessageSquare, ArrowUpRight, RefreshCw, Clock } from 'lucide-react'
+import { Bell, MessageSquare, ArrowUpRight, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { translations, getInitialLanguage } from '@/lib/i18n'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
@@ -34,22 +34,6 @@ export default function ActivityPage() {
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
   const [incomingInvites, setIncomingInvites] = useState<IncomingConnectionRequest[]>([])
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null)
-  const [outgoingInvites, setOutgoingInvites] = useState<OutgoingConnectionRequest[]>([])
-
-  interface OutgoingConnectionRequest {
-  id: string
-  requester_id: string
-  recipient_id: string
-  source: string | null
-  status: 'pending' | 'accepted' | 'rejected'
-  created_at: string
-  recipient: {
-    id: string
-    username: string | null
-    full_name: string | null
-    avatar_url: string | null
-  } | null
-}
 
   useEffect(() => {
     setLang(getInitialLanguage())
@@ -61,7 +45,7 @@ export default function ActivityPage() {
         setLoading(true)
       }
 
-      const [chatsRes, invitesRes, sentInvitesRes] = await Promise.all([
+      const [chatsRes, invitesRes] = await Promise.all([
         supabase
           .from('chat_conversations')
           .select(
@@ -79,14 +63,6 @@ export default function ActivityPage() {
           .eq('recipient_id', uid)
           .eq('status', 'pending')
           .order('created_at', { ascending: false }),
-        supabase
-          .from('connection_requests')
-          .select(
-            'id, requester_id, recipient_id, source, status, created_at, recipient:recipient_id(id, username, full_name, avatar_url)'
-          )
-          .eq('requester_id', uid)
-          .eq('status', 'pending')
-          .order('created_at', { ascending: false }),
       ])
 
       if (!chatsRes.error && chatsRes.data) {
@@ -98,13 +74,6 @@ export default function ActivityPage() {
           requester: Array.isArray(row.requester) ? row.requester[0] ?? null : row.requester ?? null,
         })) as IncomingConnectionRequest[]
         setIncomingInvites(normalized)
-      }
-      if (!sentInvitesRes.error && sentInvitesRes.data) {
-        const normalizedSent = (sentInvitesRes.data as any[]).map((row) => ({
-          ...row,
-          recipient: Array.isArray(row.recipient) ? row.recipient[0] ?? null : row.recipient ?? null,
-        })) as OutgoingConnectionRequest[]
-        setOutgoingInvites(normalizedSent)
       }
 
       if (!options?.silent) {
@@ -189,18 +158,6 @@ export default function ActivityPage() {
           event: '*',
           schema: 'public',
           table: 'connection_requests',
-          filter: `requester_id=eq.${userId}`,
-        },
-        () => {
-          void loadPendingActivity(userId, { silent: true })
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'connection_requests',
           filter: `recipient_id=eq.${userId}`,
         },
         () => {
@@ -250,9 +207,7 @@ export default function ActivityPage() {
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-5 text-xs text-slate-400">
             {t.checkingSession}
           </div>
-        ) : pendingChats.length === 0 &&
-          incomingInvites.length === 0 &&
-          outgoingInvites.length === 0 ? (
+        ) : pendingChats.length === 0 && incomingInvites.length === 0 ? (
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-6 text-center space-y-1">
             <p className="text-sm font-medium text-slate-300">
               {t.activityEmptyState}
@@ -355,42 +310,7 @@ export default function ActivityPage() {
                 </div>
               </section>
             )}
-
-            {outgoingInvites.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                  {t.activityOutgoingInvitesTitle} ({outgoingInvites.length})
-                </h2>
-
-                <div className="space-y-2.5">
-                  {outgoingInvites.map((sent) => {
-                    const recipientName =
-                      sent.recipient?.full_name ||
-                      (sent.recipient?.username ? `@${sent.recipient.username}` : 'Usuario')
-
-                    return (
-                      <div
-                        key={sent.id}
-                        className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-md"
-                      >
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="text-sm font-semibold text-white truncate">{recipientName}</p>
-                          <p className="text-xs text-slate-400 truncate">
-                            {sent.recipient?.username ? `@${sent.recipient.username} · ` : ''}
-                            {sent.source === 'qr' ? 'Vía QR' : 'Vía perfil'}
-                          </p>
-                        </div>
-
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30 text-xs font-medium shrink-0">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>{t.contactsPendingSentBadge}</span>
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-              </section>
-            )}
+           
           </div>
         )}
       </div>
@@ -406,6 +326,9 @@ export default function ActivityPage() {
               setPendingChats((prev) => prev.filter((c) => c.id !== closedConvId))
             }
             void loadPendingActivity(userId, { silent: true })
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('youbit:activity-sync'))
+            }
           }}
           userId={userId}
           lang={lang}
