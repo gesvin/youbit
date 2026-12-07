@@ -534,6 +534,27 @@ export async function POST(req: NextRequest) {
     }
 
     // Emitir mensaje en tiempo real por Broadcast al canal de la conversación
+    // Notificar actividad entrante al canal del dueño para sincronización inmediata de badge y lista
+    if (senderType === 'visitor') {
+      try {
+        const nextUnreadByOwner = currentUnread + 1
+        const ownerActivityChannel = supabase.channel(
+          `owner-activity-feed-${ownerUserId}`
+        )
+        await ownerActivityChannel.send({
+          type: 'broadcast',
+          event: 'new_owner_activity',
+          payload: {
+            conversationId,
+            unreadByOwner: nextUnreadByOwner,
+          },
+        })
+        void supabase.removeChannel(ownerActivityChannel)
+      } catch {
+        // No bloquear la respuesta HTTP si el broadcast al canal del dueño falla
+      }
+    }
+    
     try {
       const broadcastChannel = supabase.channel(`chat-conv-${conversationId}`)
       await broadcastChannel.send({

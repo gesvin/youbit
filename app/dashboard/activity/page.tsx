@@ -138,6 +138,13 @@ export default function ActivityPage() {
   useEffect(() => {
     if (!userId) return
 
+    const syncFromIncoming = () => {
+      void loadPendingActivity(userId, { silent: true })
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('youbit:activity-sync'))
+      }
+    }
+
     const channel = supabase
       .channel(`owner-activity-${userId}`)
       .on(
@@ -166,8 +173,14 @@ export default function ActivityPage() {
       )
       .subscribe()
 
+    const feedChannel = supabase
+      .channel(`owner-activity-feed-${userId}`)
+      .on('broadcast', { event: 'new_owner_activity' }, syncFromIncoming)
+      .subscribe()
+
     return () => {
       void supabase.removeChannel(channel)
+      void supabase.removeChannel(feedChannel)
     }
   }, [userId, supabase, loadPendingActivity])
 

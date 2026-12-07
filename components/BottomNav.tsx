@@ -50,27 +50,6 @@ export default function BottomNav() {
   )
 
   useEffect(() => {
-    if (pathname === '/login') return
-
-    let active = true
-
-    supabase.auth.getUser().then(({ data }) => {
-      if (!active) return
-      const uid = data.user?.id ?? null
-      setUserId(uid)
-      if (uid) {
-        void fetchPendingCount(uid)
-      } else {
-        setPendingCount(0)
-      }
-    })
-
-    return () => {
-      active = false
-    }
-  }, [pathname, supabase, fetchPendingCount])
-
-  useEffect(() => {
     if (pathname === '/login' || !userId) return
 
     void fetchPendingCount(userId)
@@ -109,6 +88,11 @@ export default function BottomNav() {
       )
       .subscribe()
 
+    const activityFeedChannel = supabase
+      .channel(`owner-activity-feed-${userId}`)
+      .on('broadcast', { event: 'new_owner_activity' }, refreshCount)
+      .subscribe()
+
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('focus', refreshCount)
     window.addEventListener('online', refreshCount)
@@ -120,6 +104,7 @@ export default function BottomNav() {
       window.removeEventListener('online', refreshCount)
       window.removeEventListener('youbit:activity-sync', refreshCount)
       void supabase.removeChannel(channel)
+      void supabase.removeChannel(activityFeedChannel)
     }
   }, [pathname, userId, supabase, fetchPendingCount])
 
