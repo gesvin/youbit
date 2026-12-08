@@ -95,6 +95,12 @@ export default function ActivityPage() {
     setProcessingInviteId(null)
     if (error) {
       void loadPendingActivity(userId, { silent: true })
+      return
+    }
+
+    void loadPendingActivity(userId, { silent: true })
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('youbit:activity-sync'))
     }
   }
 
