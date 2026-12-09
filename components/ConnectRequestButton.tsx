@@ -128,6 +128,20 @@ export default function ConnectRequestButton({
 
     setState('pending_sent')
     setFeedback(`Invitación enviada a @${targetUsername}.`)
+
+    const notifyChannel = supabase.channel(`owner-activity-feed-${targetUserId}`)
+    notifyChannel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        void notifyChannel.send({
+          type: 'broadcast',
+          event: 'new_owner_activity',
+          payload: { source: 'connection_request', requesterId: currentUserId },
+        })
+        setTimeout(() => {
+          void supabase.removeChannel(notifyChannel)
+        }, 400)
+      }
+    })
   }
 
   if (state === 'loading' || state === 'self') return null
