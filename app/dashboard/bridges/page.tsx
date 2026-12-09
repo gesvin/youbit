@@ -116,6 +116,21 @@ export default function BridgesPage() {
       setMessage('¡Puente creado con éxito! Se han enviado las solicitudes de consentimiento.')
       setSelectedContactIds([])
       setContextNote('')
+      selectedContactIds.forEach((contactId) => {
+        const notifyChannel = supabase.channel(`owner-activity-feed-${contactId}`)
+        notifyChannel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            void notifyChannel.send({
+              type: 'broadcast',
+              event: 'new_owner_activity',
+              payload: { source: 'bridge', bridgeId: bridgeData.id, connectorId: user.id },
+            })
+            setTimeout(() => {
+              void supabase.removeChannel(notifyChannel)
+            }, 400)
+          }
+        })
+      })
     }
 
     setSubmitting(false)

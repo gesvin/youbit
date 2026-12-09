@@ -21,7 +21,7 @@ export default function BottomNav() {
 
   const fetchPendingCount = useCallback(
     async (targetUserId: string) => {
-      const [chatsRes, incomingInvitesRes] = await Promise.all([
+      const [chatsRes, incomingInvitesRes, bridgeInvitesRes] = await Promise.all([
         supabase
           .from('chat_conversations')
           .select('unread_by_owner')
@@ -33,9 +33,14 @@ export default function BottomNav() {
           .select('id')
           .eq('recipient_id', targetUserId)
           .eq('status', 'pending'),
+        supabase
+          .from('bridge_participants')
+          .select('id')
+          .eq('user_id', targetUserId)
+          .eq('status', 'pending'),
       ])
 
-      if (chatsRes.error || incomingInvitesRes.error) {
+      if (chatsRes.error || incomingInvitesRes.error || bridgeInvitesRes.error) {
         return
       }
 
@@ -44,8 +49,9 @@ export default function BottomNav() {
         0
       )
       const incomingPendingTotal = (incomingInvitesRes.data ?? []).length
+      const bridgePendingTotal = (bridgeInvitesRes.data ?? []).length
 
-      setPendingCount(unreadChatsTotal + incomingPendingTotal)
+      setPendingCount(unreadChatsTotal + incomingPendingTotal + bridgePendingTotal)
     },
     [supabase]
   )
@@ -119,6 +125,16 @@ export default function BottomNav() {
           schema: 'public',
           table: 'connection_requests',
           filter: `recipient_id=eq.${userId}`,
+        },
+        refreshCount
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'bridge_participants',
+          filter: `user_id=eq.${userId}`,
         },
         refreshCount
       )

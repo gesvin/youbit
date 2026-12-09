@@ -101,6 +101,12 @@ export const translations = {
     contactsPendingSentBadge: 'Pendiente de respuesta',
     activityOutgoingInvitesTitle: 'Invitaciones enviadas',
     activityOutgoingEmptyState: 'No tienes invitaciones enviadas pendientes.',
+    bridgeActivitySectionTitle: 'Invitaciones de Puentes',
+    bridgeActivityBadgeLabel: 'Puentes',
+    bridgeProposedByLabel: 'Puente propuesto por',
+    bridgeContextNoteLabel: 'Nota del puente',
+    bridgeAcceptButton: 'Aceptar',
+    bridgeRejectButton: 'Rechazar',
   },
   en: {
     loginTitle: 'Sign In',
@@ -201,6 +207,12 @@ export const translations = {
     contactsPendingSentBadge: 'Awaiting response',
     activityOutgoingInvitesTitle: 'Sent invitations',
     activityOutgoingEmptyState: 'You have no pending sent invitations.',
+    bridgeActivitySectionTitle: 'Bridge invitations',
+    bridgeActivityBadgeLabel: 'Bridges',
+    bridgeProposedByLabel: 'Bridge proposed by',
+    bridgeContextNoteLabel: 'Bridge note',
+    bridgeAcceptButton: 'Accept',
+    bridgeRejectButton: 'Decline',
   }
 }
 

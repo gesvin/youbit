@@ -24,6 +24,25 @@ interface IncomingConnectionRequest {
   } | null
 }
 
+interface IncomingBridgeInvite {
+  id: string
+  bridge_id: string
+  user_id: string
+  status: 'pending' | 'accepted' | 'rejected'
+  created_at?: string
+  bridge: {
+    id: string
+    connector_id: string
+    context_note: string | null
+    connector: {
+      id: string
+      username: string | null
+      full_name: string | null
+      avatar_url: string | null
+    } | null
+  } | null
+}
+
 export default function ActivityPage() {
   const supabase = useMemo(() => createClient(), [])
   const [lang, setLang] = useState<'es' | 'en'>('es')
@@ -33,6 +52,7 @@ export default function ActivityPage() {
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
   const [isConsoleOpen, setIsConsoleOpen] = useState(false)
   const [incomingInvites, setIncomingInvites] = useState<IncomingConnectionRequest[]>([])
+  const [bridgeInvites, setBridgeInvites] = useState<IncomingBridgeInvite[]>([])
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -45,7 +65,7 @@ export default function ActivityPage() {
         setLoading(true)
       }
 
-      const [chatsRes, invitesRes] = await Promise.all([
+      const [chatsRes, invitesRes, bridgesRes] = await Promise.all([
         supabase
           .from('chat_conversations')
           .select(
@@ -63,6 +83,13 @@ export default function ActivityPage() {
           .eq('recipient_id', uid)
           .eq('status', 'pending')
           .order('created_at', { ascending: false }),
+        supabase
+          .from('bridge_participants')
+          .select(
+            'id, bridge_id, user_id, status, bridge:bridge_id(id, connector_id, context_note, connector:connector_id(id, username, full_name, avatar_url))'
+          )
+          .eq('user_id', uid)
+          .eq('status', 'pending'),
       ])
 
       if (!chatsRes.error && chatsRes.data) {
@@ -78,6 +105,22 @@ export default function ActivityPage() {
 
       if (!options?.silent) {
         setLoading(false)
+      }
+
+      if (!bridgesRes.error && bridgesRes.data) {
+        const normalizedBridges = (bridgesRes.data as any[]).map((row) => {
+          const rawBridge = Array.isArray(row.bridge) ? row.bridge[0] ?? null : row.bridge ?? null
+          const rawConnector = rawBridge
+            ? Array.isArray(rawBridge.connector)
+              ? rawBridge.connector[0] ?? null
+              : rawBridge.connector ?? null
+            : null
+          return {
+            ...row,
+            bridge: rawBridge ? { ...rawBridge, connector: rawConnector } : null,
+          }
+        }) as IncomingBridgeInvite[]
+        setBridgeInvites(normalizedBridges)
       }
     },
     [supabase]
@@ -121,6 +164,77 @@ export default function ActivityPage() {
     setProcessingInviteId(null)
     if (error) {
       void loadPendingActivity(userId, { silent: true })
+    }
+  }
+
+  const handleAcceptBridgeInvite = async (invite: IncomingBridgeInvite) => {
+    if (!userId || processingInviteId) return
+    setProcessingInviteId(invite.id)
+    setBridgeInvites((prev) => prev.filter((item) => item.id !== invite.id))
+
+    const { error: updateError } = await supabase
+      .from('bridge_participants')
+      .update({
+        status: 'accepted',
+        responded_at: new Date().toISOString(),
+      })
+      .eq('id', invite.id)
+      .eq('user_id', userId)
+
+    if (updateError) {
+      setProcessingInviteId(null)
+      void loadPendingActivity(userId, { silent: true })
+      return
+    }
+
+    const connectorId = invite.bridge?.connector_id
+    if (connectorId && connectorId !== userId) {
+      const { data: existingConn } = await supabase
+        .from('connections')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('contact_id', connectorId)
+        .maybeSingle()
+
+      if (!existingConn) {
+        await supabase.from('connections').insert({
+          user_id: userId,
+          contact_id: connectorId,
+          source: 'bridge',
+        })
+      }
+    }
+
+    setProcessingInviteId(null)
+    void loadPendingActivity(userId, { silent: true })
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('youbit:activity-sync'))
+    }
+  }
+
+  const handleRejectBridgeInvite = async (participantId: string) => {
+    if (!userId || processingInviteId) return
+    setProcessingInviteId(participantId)
+    setBridgeInvites((prev) => prev.filter((item) => item.id !== participantId))
+
+    const { error } = await supabase
+      .from('bridge_participants')
+      .update({
+        status: 'rejected',
+        responded_at: new Date().toISOString(),
+      })
+      .eq('id', participantId)
+      .eq('user_id', userId)
+
+    setProcessingInviteId(null)
+    if (error) {
+      void loadPendingActivity(userId, { silent: true })
+      return
+    }
+
+    void loadPendingActivity(userId, { silent: true })
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('youbit:activity-sync'))
     }
   }
 
@@ -177,6 +291,19 @@ export default function ActivityPage() {
           void loadPendingActivity(userId, { silent: true })
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'bridge_participants',
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          void loadPendingActivity(userId, { silent: true })
+        }
+      )
+
       .subscribe()
 
     const feedChannel = supabase
@@ -226,7 +353,7 @@ export default function ActivityPage() {
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-5 text-xs text-slate-400">
             {t.checkingSession}
           </div>
-        ) : pendingChats.length === 0 && incomingInvites.length === 0 ? (
+        ) : pendingChats.length === 0 && incomingInvites.length === 0 && bridgeInvites.length === 0 ? (
           <div className="bg-[#1E293B] border border-slate-800 rounded-2xl p-6 text-center space-y-1">
             <p className="text-sm font-medium text-slate-300">
               {t.activityEmptyState}
@@ -234,6 +361,72 @@ export default function ActivityPage() {
           </div>
         ) : (
           <div className="space-y-6">
+            {bridgeInvites.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  {t.bridgeActivitySectionTitle} ({bridgeInvites.length})
+                </h2>
+
+                <div className="space-y-2.5">
+                  {bridgeInvites.map((invite) => {
+                    const connectorName =
+                      invite.bridge?.connector?.full_name ||
+                      (invite.bridge?.connector?.username
+                        ? `@${invite.bridge.connector.username}`
+                        : 'Usuario')
+                    const contextNote = invite.bridge?.context_note?.trim() || ''
+                    const isBusy = processingInviteId === invite.id
+
+                    return (
+                      <div
+                        key={invite.id}
+                        className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-start justify-between gap-3 shadow-md"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
+                              {t.bridgeActivityBadgeLabel}
+                            </span>
+                            <p className="text-sm font-semibold text-white truncate">
+                              {t.bridgeProposedByLabel}: {connectorName}
+                            </p>
+                          </div>
+                          {invite.bridge?.connector?.username && (
+                            <p className="text-xs text-slate-400 truncate">
+                              @{invite.bridge.connector.username}
+                            </p>
+                          )}
+                          {contextNote && (
+                            <p className="text-xs text-slate-300 leading-relaxed pt-0.5">
+                              “{contextNote}”
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRejectBridgeInvite(invite.id)}
+                            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {t.bridgeRejectButton}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleAcceptBridgeInvite(invite)}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            {t.bridgeAcceptButton}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
             {incomingInvites.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
