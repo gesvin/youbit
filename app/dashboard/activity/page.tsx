@@ -471,6 +471,7 @@ export default function ActivityPage() {
     bridgeDefaultContextNote?: string
     bridgeParticipantsLabel?: string
     bridgeAlreadyInContactsBadge?: string
+    bridgeContactsConfirmationNotice?: string
   }
   const chatT = getChatTranslations(lang)
 
@@ -538,6 +539,25 @@ export default function ActivityPage() {
                       t.bridgeAlreadyInContactsBadge ||
                       (lang === 'es' ? 'Ya está en Agenda' : 'Already in Contacts')
                     const isBusy = processingInviteId === invite.id
+                    const allParticipantsInContacts =
+                      invite.participants.every((p) => p.alreadyInContacts)
+                    const allBridgeContactsInAgenda =
+                      invite.connectorAlreadyInContacts && allParticipantsInContacts
+                    const someBridgeContactsInAgenda =
+                      !allBridgeContactsInAgenda &&
+                      (invite.connectorAlreadyInContacts ||
+                        invite.participants.some((p) => p.alreadyInContacts))
+
+                    const agendaClarificationText = allBridgeContactsInAgenda
+                      ? t.bridgeContactsConfirmationNotice ||
+                        (lang === 'es'
+                          ? 'Ya tienes a todos los contactos de este puente en tu Agenda; aceptar solo registrará tu confirmación.'
+                          : 'You already have all contacts from this bridge in your Contacts; accepting will only record your confirmation.')
+                      : someBridgeContactsInAgenda
+                        ? lang === 'es'
+                          ? 'Ya tienes a algunos contactos de este puente en tu Agenda; aceptar agregará únicamente los contactos nuevos.'
+                          : 'You already have some contacts from this bridge in your Contacts; accepting will only add new contacts.'
+                        : null
 
                     return (
                       <div
@@ -568,6 +588,12 @@ export default function ActivityPage() {
                           <p className="text-xs text-slate-300 leading-relaxed">
                             “{contextNote}”
                           </p>
+
+                          {agendaClarificationText && (
+                            <p className="text-[11px] text-slate-400 bg-slate-900/60 border border-slate-800/80 rounded-lg px-2.5 py-1.5">
+                              {agendaClarificationText}
+                            </p>
+                          )}
 
                           {invite.participants.length > 0 && (
                             <div className="pt-1 space-y-1.5">

@@ -110,6 +110,7 @@ export const translations = {
     bridgeDefaultContextNote: 'Invitación de puente compartida contigo en Youbit.',
     bridgeParticipantsLabel: 'Participantes del puente',
     bridgeAlreadyInContactsBadge: 'Ya está en Agenda',
+    bridgeContactsConfirmationNotice: 'Ya tienes a todos los contactos de este puente en tu Agenda; aceptar solo registrará tu confirmación.',
   },
   en: {
     loginTitle: 'Sign In',
@@ -219,6 +220,7 @@ export const translations = {
     bridgeDefaultContextNote: 'Bridge invitation shared with you on Youbit.',
     bridgeParticipantsLabel: 'Bridge participants',
     bridgeAlreadyInContactsBadge: 'Already in Contacts',
+    bridgeContactsConfirmationNotice: 'You already have all contacts from this bridge in your Contacts; accepting will only record your confirmation.',
   }
 }
 
