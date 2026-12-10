@@ -311,7 +311,7 @@ export default function ActivityPage() {
       .from('bridge_participants')
       .update({
         status: 'accepted',
-        responded_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       })
       .eq('id', invite.id)
       .eq('user_id', userId)
@@ -371,7 +371,7 @@ export default function ActivityPage() {
       .from('bridge_participants')
       .update({
         status: 'rejected',
-        responded_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       })
       .eq('id', participantId)
       .eq('user_id', userId)
