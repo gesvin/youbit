@@ -24,6 +24,20 @@ interface IncomingConnectionRequest {
   } | null
 }
 
+interface BridgeUserProfile {
+  id: string
+  username: string | null
+  full_name: string | null
+  avatar_url: string | null
+}
+
+interface BridgeParticipantItem {
+  user_id: string
+  status: 'pending' | 'accepted' | 'rejected'
+  alreadyInContacts: boolean
+  profile: BridgeUserProfile | null
+}
+
 interface IncomingBridgeInvite {
   id: string
   bridge_id: string
@@ -34,13 +48,17 @@ interface IncomingBridgeInvite {
     id: string
     connector_id: string
     context_note: string | null
-    connector: {
-      id: string
-      username: string | null
-      full_name: string | null
-      avatar_url: string | null
-    } | null
+    connector: BridgeUserProfile | null
   } | null
+  participants: BridgeParticipantItem[]
+  connectorAlreadyInContacts: boolean
+}
+
+function formatUserLabel(profile: BridgeUserProfile | null | undefined, fallback = 'Usuario'): string {
+  if (!profile) return fallback
+  if (profile.full_name?.trim()) return profile.full_name.trim()
+  if (profile.username?.trim()) return `@${profile.username.trim()}`
+  return fallback
 }
 
 export default function ActivityPage() {
@@ -65,7 +83,7 @@ export default function ActivityPage() {
         setLoading(true)
       }
 
-      const [chatsRes, invitesRes, bridgesRes] = await Promise.all([
+      const [chatsRes, invitesRes, myParticipantsRes, myConnectionsRes] = await Promise.all([
         supabase
           .from('chat_conversations')
           .select(
@@ -85,11 +103,13 @@ export default function ActivityPage() {
           .order('created_at', { ascending: false }),
         supabase
           .from('bridge_participants')
-          .select(
-            'id, bridge_id, user_id, status, bridge:bridge_id(id, connector_id, context_note, connector:connector_id(id, username, full_name, avatar_url))'
-          )
+          .select('id, bridge_id, user_id, status')
           .eq('user_id', uid)
           .eq('status', 'pending'),
+        supabase
+          .from('connections')
+          .select('contact_id')
+          .eq('user_id', uid),
       ])
 
       if (!chatsRes.error && chatsRes.data) {
@@ -107,20 +127,135 @@ export default function ActivityPage() {
         setLoading(false)
       }
 
-      if (!bridgesRes.error && bridgesRes.data) {
-        const normalizedBridges = (bridgesRes.data as any[]).map((row) => {
-          const rawBridge = Array.isArray(row.bridge) ? row.bridge[0] ?? null : row.bridge ?? null
-          const rawConnector = rawBridge
-            ? Array.isArray(rawBridge.connector)
-              ? rawBridge.connector[0] ?? null
-              : rawBridge.connector ?? null
-            : null
-          return {
-            ...row,
-            bridge: rawBridge ? { ...rawBridge, connector: rawConnector } : null,
+      const contactIdsSet = new Set<string>(
+        (!myConnectionsRes.error && myConnectionsRes.data ? myConnectionsRes.data : [])
+          .map((row: any) => row.contact_id)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+      )
+
+      if (!myParticipantsRes.error && myParticipantsRes.data) {
+        const rawInvites = myParticipantsRes.data as Array<{
+          id: string
+          bridge_id: string
+          user_id: string
+          status: 'pending' | 'accepted' | 'rejected'
+        }>
+
+        if (rawInvites.length === 0) {
+          setBridgeInvites([])
+        } else {
+          const bridgeIds = Array.from(
+            new Set(rawInvites.map((item) => item.bridge_id).filter(Boolean))
+          )
+
+          const [bridgesDataRes, allParticipantsRes] = await Promise.all([
+            supabase
+              .from('bridges')
+              .select('id, connector_id, context_note')
+              .in('id', bridgeIds),
+            supabase
+              .from('bridge_participants')
+              .select('bridge_id, user_id, status')
+              .in('bridge_id', bridgeIds),
+          ])
+
+          const bridgesMap = new Map<
+            string,
+            { id: string; connector_id: string; context_note: string | null }
+          >()
+          if (!bridgesDataRes.error && bridgesDataRes.data) {
+            for (const b of bridgesDataRes.data as any[]) {
+              if (b?.id && b?.connector_id) {
+                bridgesMap.set(b.id, {
+                  id: b.id,
+                  connector_id: b.connector_id,
+                  context_note: b.context_note ?? null,
+                })
+              }
+            }
           }
-        }) as IncomingBridgeInvite[]
-        setBridgeInvites(normalizedBridges)
+
+          const participantsByBridge = new Map<
+            string,
+            Array<{ user_id: string; status: 'pending' | 'accepted' | 'rejected' }>
+          >()
+          const profileUserIds = new Set<string>()
+
+          for (const b of bridgesMap.values()) {
+            profileUserIds.add(b.connector_id)
+          }
+
+          if (!allParticipantsRes.error && allParticipantsRes.data) {
+            for (const p of allParticipantsRes.data as any[]) {
+              if (p?.bridge_id && p?.user_id) {
+                const list = participantsByBridge.get(p.bridge_id) ?? []
+                list.push({
+                  user_id: p.user_id,
+                  status: p.status ?? 'pending',
+                })
+                participantsByBridge.set(p.bridge_id, list)
+                profileUserIds.add(p.user_id)
+              }
+            }
+          }
+
+          const profilesMap = new Map<string, BridgeUserProfile>()
+          if (profileUserIds.size > 0) {
+            const { data: profilesData, error: profilesErr } = await supabase
+              .from('profiles')
+              .select('id, username, full_name, avatar_url')
+              .in('id', Array.from(profileUserIds))
+
+            if (!profilesErr && profilesData) {
+              for (const prof of profilesData as any[]) {
+                if (prof?.id) {
+                  profilesMap.set(prof.id, {
+                    id: prof.id,
+                    username: prof.username ?? null,
+                    full_name: prof.full_name ?? null,
+                    avatar_url: prof.avatar_url ?? null,
+                  })
+                }
+              }
+            }
+          }
+
+          const enriched: IncomingBridgeInvite[] = rawInvites.map((inv) => {
+            const bridgeInfo = bridgesMap.get(inv.bridge_id) ?? null
+            const connectorProfile = bridgeInfo
+              ? profilesMap.get(bridgeInfo.connector_id) ?? null
+              : null
+            const otherParticipants = (participantsByBridge.get(inv.bridge_id) ?? [])
+              .filter((p) => p.user_id !== uid)
+              .map((p) => ({
+                user_id: p.user_id,
+                status: p.status,
+                alreadyInContacts: contactIdsSet.has(p.user_id),
+                profile: profilesMap.get(p.user_id) ?? null,
+              }))
+
+            const connectorAlreadyInContacts = bridgeInfo
+              ? bridgeInfo.connector_id === uid || contactIdsSet.has(bridgeInfo.connector_id)
+              : true
+
+            return {
+              id: inv.id,
+              bridge_id: inv.bridge_id,
+              user_id: inv.user_id,
+              status: inv.status,
+              bridge: bridgeInfo
+                ? {
+                    ...bridgeInfo,
+                    connector: connectorProfile,
+                  }
+                : null,
+              participants: otherParticipants,
+              connectorAlreadyInContacts,
+            }
+          })
+
+          setBridgeInvites(enriched)
+        }
       }
     },
     [supabase]
@@ -187,22 +322,37 @@ export default function ActivityPage() {
       return
     }
 
-    const connectorId = invite.bridge?.connector_id
-    if (connectorId && connectorId !== userId) {
-      const { data: existingConn } = await supabase
-        .from('connections')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('contact_id', connectorId)
-        .maybeSingle()
+    const { data: existingRows } = await supabase
+      .from('connections')
+      .select('contact_id')
+      .eq('user_id', userId)
 
-      if (!existingConn) {
-        await supabase.from('connections').insert({
-          user_id: userId,
-          contact_id: connectorId,
-          source: 'bridge',
-        })
+    const existingContactIds = new Set<string>(
+      (existingRows ?? [])
+        .map((row: any) => row.contact_id)
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+    )
+
+    const candidateContactIds = new Set<string>()
+    if (invite.bridge?.connector_id && invite.bridge.connector_id !== userId) {
+      candidateContactIds.add(invite.bridge.connector_id)
+    }
+    for (const p of invite.participants) {
+      if (p.user_id && p.user_id !== userId) {
+        candidateContactIds.add(p.user_id)
       }
+    }
+
+    const rowsToInsert = Array.from(candidateContactIds)
+      .filter((contactId) => !existingContactIds.has(contactId))
+      .map((contactId) => ({
+        user_id: userId,
+        contact_id: contactId,
+        source: 'bridge',
+      }))
+
+    if (rowsToInsert.length > 0) {
+      await supabase.from('connections').insert(rowsToInsert)
     }
 
     setProcessingInviteId(null)
@@ -369,41 +519,90 @@ export default function ActivityPage() {
 
                 <div className="space-y-2.5">
                   {bridgeInvites.map((invite) => {
-                    const connectorName =
-                      invite.bridge?.connector?.full_name ||
-                      (invite.bridge?.connector?.username
-                        ? `@${invite.bridge.connector.username}`
-                        : 'Usuario')
-                    const contextNote = invite.bridge?.context_note?.trim() || ''
+                    const connectorProfile = invite.bridge?.connector ?? null
+                    const connectorName = formatUserLabel(connectorProfile, 'Usuario')
+                    const contextNote =
+                      invite.bridge?.context_note?.trim() ||
+                      t.bridgeDefaultContextNote ||
+                      (lang === 'es'
+                        ? 'Invitación de puente compartida contigo en Youbit.'
+                        : 'Bridge invitation shared with you on Youbit.')
+                    const participantsLabel =
+                      t.bridgeParticipantsLabel ||
+                      (lang === 'es' ? 'Participantes del puente' : 'Bridge participants')
+                    const alreadyInContactsLabel =
+                      t.bridgeAlreadyInContactsBadge ||
+                      (lang === 'es' ? 'Ya está en Agenda' : 'Already in Contacts')
                     const isBusy = processingInviteId === invite.id
 
                     return (
                       <div
                         key={invite.id}
-                        className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex items-start justify-between gap-3 shadow-md"
+                        className="bg-[#1E293B] border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 shadow-md"
                       >
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0 space-y-2 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 shrink-0">
                               {t.bridgeActivityBadgeLabel}
                             </span>
-                            <p className="text-sm font-semibold text-white truncate">
+                            <p className="text-sm font-semibold text-white">
                               {t.bridgeProposedByLabel}: {connectorName}
                             </p>
+                            {invite.connectorAlreadyInContacts && (
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                {alreadyInContactsLabel}
+                              </span>
+                            )}
                           </div>
-                          {invite.bridge?.connector?.username && (
+
+                          {connectorProfile?.username && (
                             <p className="text-xs text-slate-400 truncate">
-                              @{invite.bridge.connector.username}
+                              @{connectorProfile.username}
                             </p>
                           )}
-                          {contextNote && (
-                            <p className="text-xs text-slate-300 leading-relaxed pt-0.5">
-                              “{contextNote}”
-                            </p>
+
+                          <p className="text-xs text-slate-300 leading-relaxed">
+                            “{contextNote}”
+                          </p>
+
+                          {invite.participants.length > 0 && (
+                            <div className="pt-1 space-y-1.5">
+                              <p className="text-[11px] font-medium text-slate-400">
+                                {participantsLabel}:
+                              </p>
+                              <ul className="space-y-1">
+                                {invite.participants.map((participant) => {
+                                  const participantLabel = formatUserLabel(
+                                    participant.profile,
+                                    'Usuario'
+                                  )
+                                  return (
+                                    <li
+                                      key={participant.user_id}
+                                      className="flex items-center justify-between gap-2 text-xs bg-slate-900/70 border border-slate-800/80 rounded-xl px-3 py-1.5"
+                                    >
+                                      <span className="text-slate-200 truncate">
+                                        {participantLabel}
+                                        {participant.profile?.username ? (
+                                          <span className="text-slate-400 ml-1">
+                                            @{participant.profile.username}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                      {participant.alreadyInContacts && (
+                                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                                          {alreadyInContactsLabel}
+                                        </span>
+                                      )}
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            </div>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
                           <button
                             type="button"
                             disabled={isBusy}

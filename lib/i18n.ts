@@ -107,6 +107,9 @@ export const translations = {
     bridgeContextNoteLabel: 'Nota del puente',
     bridgeAcceptButton: 'Aceptar',
     bridgeRejectButton: 'Rechazar',
+    bridgeDefaultContextNote: 'Invitación de puente compartida contigo en Youbit.',
+    bridgeParticipantsLabel: 'Participantes del puente',
+    bridgeAlreadyInContactsBadge: 'Ya está en Agenda',
   },
   en: {
     loginTitle: 'Sign In',
@@ -213,6 +216,9 @@ export const translations = {
     bridgeContextNoteLabel: 'Bridge note',
     bridgeAcceptButton: 'Accept',
     bridgeRejectButton: 'Decline',
+    bridgeDefaultContextNote: 'Bridge invitation shared with you on Youbit.',
+    bridgeParticipantsLabel: 'Bridge participants',
+    bridgeAlreadyInContactsBadge: 'Already in Contacts',
   }
 }
 
