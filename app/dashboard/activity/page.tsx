@@ -467,7 +467,11 @@ export default function ActivityPage() {
     }
   }, [userId, supabase, loadPendingActivity])
 
-  const t = translations[lang]
+  const t = translations[lang] as typeof translations.es & {
+    bridgeDefaultContextNote?: string
+    bridgeParticipantsLabel?: string
+    bridgeAlreadyInContactsBadge?: string
+  }
   const chatT = getChatTranslations(lang)
 
   const handleOpenPendingChat = (convId: string) => {
