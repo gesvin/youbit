@@ -113,24 +113,50 @@ export default function BridgesPage() {
     if (participantsError) {
       setMessage(`Error al registrar participantes: ${participantsError.message}`)
     } else {
+      const targetContactIds = [...selectedContactIds]
       setMessage('¡Puente creado con éxito! Se han enviado las solicitudes de consentimiento.')
       setSelectedContactIds([])
       setContextNote('')
-      selectedContactIds.forEach((contactId) => {
-        const notifyChannel = supabase.channel(`owner-activity-feed-${contactId}`)
-        notifyChannel.subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            void notifyChannel.send({
-              type: 'broadcast',
-              event: 'new_owner_activity',
-              payload: { source: 'bridge', bridgeId: bridgeData.id, connectorId: user.id },
+
+      await Promise.all(
+        targetContactIds.map(
+          (contactId) =>
+            new Promise<void>((resolve) => {
+              const notifyChannel = supabase.channel(`owner-activity-feed-${contactId}`)
+              let settled = false
+
+              const finish = () => {
+                if (settled) return
+                settled = true
+                clearTimeout(fallbackTimer)
+                void supabase.removeChannel(notifyChannel)
+                resolve()
+              }
+
+              const fallbackTimer = setTimeout(finish, 1500)
+
+              notifyChannel.subscribe((status) => {
+                if (status === 'SUBSCRIBED') {
+                  void Promise.resolve(
+                    notifyChannel.send({
+                      type: 'broadcast',
+                      event: 'new_owner_activity',
+                      payload: {
+                        source: 'bridge',
+                        bridgeId: bridgeData.id,
+                        connectorId: user.id,
+                      },
+                    })
+                  ).finally(() => {
+                    setTimeout(finish, 250)
+                  })
+                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                  finish()
+                }
+              })
             })
-            setTimeout(() => {
-              void supabase.removeChannel(notifyChannel)
-            }, 400)
-          }
-        })
-      })
+        )
+      )
     }
 
     setSubmitting(false)
