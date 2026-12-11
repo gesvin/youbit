@@ -10,13 +10,26 @@ import {
   MessageSquare,
   Ban,
   CheckCircle,
+  UserPlus,
+  UserCheck,
+  User,
+  Clock,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
 
+type ParticipantRelationKind = 'guest' | 'registered' | 'in_agenda'
+type InviteButtonState =
+  | 'hidden'
+  | 'can_invite'
+  | 'sending'
+  | 'pending_sent'
+  | 'pending_received'
+
 export interface OwnerChatConversationSummary {
   id: string
   owner_user_id: string
+  visitor_user_id?: string | null
   visitor_name: string | null
   visitor_language: string | null
   owner_language: string | null
@@ -24,6 +37,16 @@ export interface OwnerChatConversationSummary {
   last_message_at: string | null
   unread_by_owner: number | null
   status: string | null
+  visitor_avatar_url?: string | null
+  visitor_username?: string | null
+  visitor_relation?: ParticipantRelationKind
+}
+
+interface VisitorProfileRow {
+  id: string
+  username: string | null
+  full_name: string | null
+  avatar_url: string | null
 }
 
 interface OwnerChatMessage {
@@ -45,6 +68,113 @@ interface OwnerChatConsoleModalProps {
   lang: 'es' | 'en'
   initialConversationId?: string | null
   mode?: 'all' | 'pending'
+}
+
+function getRelationMeta(
+  relation: ParticipantRelationKind | undefined,
+  lang: 'es' | 'en',
+  chatT: ReturnType<typeof getChatTranslations> & {
+    chatRelationInAgenda?: string
+    chatRelationRegistered?: string
+    chatRelationGuest?: string
+  }
+) {
+  if (relation === 'in_agenda') {
+    return {
+      label:
+        chatT.chatRelationInAgenda ||
+        (lang === 'es' ? 'En tu Agenda' : 'In your Contacts'),
+      icon: UserCheck,
+      dotClass: 'bg-emerald-500 text-slate-950 border-slate-900',
+      pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    }
+  }
+  if (relation === 'registered') {
+    return {
+      label:
+        chatT.chatRelationRegistered ||
+        (lang === 'es' ? 'Usuario registrado' : 'Registered user'),
+      icon: User,
+      dotClass: 'bg-blue-500 text-white border-slate-900',
+      pillClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    }
+  }
+  return {
+    label:
+      chatT.chatRelationGuest || (lang === 'es' ? 'Invitado' : 'Guest'),
+    icon: User,
+    dotClass: 'bg-slate-600 text-slate-200 border-slate-900',
+    pillClass: 'bg-slate-800 text-slate-300 border-slate-700',
+  }
+}
+
+function getInitials(name: string | null | undefined, fallback: string): string {
+  const clean = (name || '').trim()
+  if (!clean) return fallback.slice(0, 1).toUpperCase()
+  const parts = clean.split(/\s+/).filter(Boolean)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
+}
+
+function ParticipantAvatarWithBadge({
+  name,
+  avatarUrl,
+  relation,
+  lang,
+  chatT,
+  size = 'sm',
+}: {
+  name: string | null | undefined
+  avatarUrl?: string | null
+  relation?: ParticipantRelationKind
+  lang: 'es' | 'en'
+  chatT: ReturnType<typeof getChatTranslations> & {
+    chatRelationInAgenda?: string
+    chatRelationRegistered?: string
+    chatRelationGuest?: string
+  }
+  size?: 'sm' | 'md'
+}) {
+  const meta = getRelationMeta(relation, lang, chatT)
+  const IconComponent = meta.icon
+  const boxSize = size === 'md' ? 'w-10 h-10 text-xs' : 'w-9 h-9 text-[11px]'
+  const badgeSize = size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5'
+  const badgeIconSize = size === 'md' ? 'w-2.5 h-2.5' : 'w-2 h-2'
+  const fallbackLabel = lang === 'es' ? 'Visitante' : 'Visitor'
+
+  return (
+    <div
+      className={`relative ${boxSize} shrink-0`}
+      title={meta.label}
+      aria-label={meta.label}
+    >
+      {avatarUrl ? (
+        <img
+          src={avatarUrl}
+          alt={name || fallbackLabel}
+          width={size === 'md' ? 40 : 36}
+          height={size === 'md' ? 40 : 36}
+          loading="lazy"
+          decoding="async"
+          className={`${boxSize} rounded-full object-cover border border-slate-700 bg-slate-800`}
+        />
+      ) : (
+        <div
+          className={`${boxSize} rounded-full border border-slate-700 bg-slate-800 text-slate-200 font-semibold flex items-center justify-center select-none`}
+        >
+          {getInitials(name, fallbackLabel)}
+        </div>
+      )}
+
+      <span
+        title={meta.label}
+        aria-label={meta.label}
+        className={`absolute -bottom-0.5 -right-0.5 ${badgeSize} rounded-full border-2 flex items-center justify-center ${meta.dotClass}`}
+      >
+        <IconComponent className={badgeIconSize} />
+      </span>
+    </div>
+  )
 }
 
 export default function OwnerChatConsoleModal({
@@ -77,7 +207,11 @@ export default function OwnerChatConsoleModal({
   const [replyText, setReplyText] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
-  const [feedback, setFeedback] = useState<string | null>(null)
+const [feedback, setFeedback] = useState<string | null>(null)
+  const [inviteFeedback, setInviteFeedback] = useState<string | null>(null)
+  const [sendingInviteForUserId, setSendingInviteForUserId] = useState<string | null>(null)
+  const [pendingSentUserIds, setPendingSentUserIds] = useState<Set<string>>(new Set())
+  const [pendingReceivedUserIds, setPendingReceivedUserIds] = useState<Set<string>>(new Set())
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const [listFilter, setListFilter] = useState<'all' | 'pending'>('all')
   const [isVisitorTyping, setIsVisitorTyping] = useState(false)
@@ -88,49 +222,131 @@ export default function OwnerChatConsoleModal({
   useEffect(() => {
     if (!isOpen) {
       setPinnedConvId(null)
+      setInviteFeedback(null)
       return
     }
     setSelectedConvId(initialConversationId)
     setPinnedConvId(initialConversationId)
     setMobileShowThread(Boolean(initialConversationId))
     setFeedback(null)
+    setInviteFeedback(null)
   }, [isOpen, initialConversationId])
 
-const loadConversations = useCallback(async () => {
+  const loadConversations = useCallback(async () => {
     if (!userId) return
     setLoadingConvs(true)
 
-    let query = supabase
+    const [convsRes, myConnectionsRes, sentPendingRes, receivedPendingRes] = await Promise.all([
+      supabase
         .from('chat_conversations')
         .select(
-            'id, owner_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
+          'id, owner_user_id, visitor_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
         )
         .eq('owner_user_id', userId)
-        .order('last_message_at', { ascending: false })
+        .neq('status', 'blocked')
+        .order('last_message_at', { ascending: false }),
+      supabase
+        .from('connections')
+        .select('contact_id')
+        .eq('user_id', userId),
+      supabase
+        .from('connection_requests')
+        .select('recipient_id')
+        .eq('requester_id', userId)
+        .eq('status', 'pending'),
+      supabase
+        .from('connection_requests')
+        .select('requester_id')
+        .eq('recipient_id', userId)
+        .eq('status', 'pending'),
+    ])
 
-    if (listFilter !== 'all') {
-        query = query.neq('status', 'blocked')
-    } else {
-        query = query.neq('status', 'blocked')
-    }
+    if (!convsRes.error && convsRes.data) {
+      const rawList = convsRes.data as OwnerChatConversationSummary[]
+      const registeredIds = Array.from(
+        new Set(
+          rawList
+            .map((c) => c.visitor_user_id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && id !== userId)
+        )
+      )
 
-    const { data, error } = await query
-    if (!error && data) {
-        const list = data as OwnerChatConversationSummary[]
-        setConversations(list)
-        setSelectedConvId((prev) => {
-            if (prev && list.some((c) => c.id === prev)) return prev
-            if (
-                initialConversationId &&
-                list.some((c) => c.id === initialConversationId)
-            ) {
-                return initialConversationId
+      const profilesMap = new Map<string, VisitorProfileRow>()
+      if (registeredIds.length > 0) {
+        const { data: profilesData } = await supabase
+          .from('profiles')
+          .select('id, username, full_name, avatar_url')
+          .in('id', registeredIds)
+
+        if (profilesData) {
+          for (const p of profilesData as VisitorProfileRow[]) {
+            if (p?.id) {
+              profilesMap.set(p.id, p)
             }
-            return list[0]?.id ?? null
-        })
+          }
+        }
+      }
+
+      const agendaSet = new Set<string>(
+        (!myConnectionsRes.error && myConnectionsRes.data ? myConnectionsRes.data : [])
+          .map((row: { contact_id?: string | null }) => row.contact_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      )
+
+      const sentSet = new Set<string>(
+        (!sentPendingRes.error && sentPendingRes.data ? sentPendingRes.data : [])
+          .map((row: { recipient_id?: string | null }) => row.recipient_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      )
+
+      const receivedSet = new Set<string>(
+        (!receivedPendingRes.error && receivedPendingRes.data ? receivedPendingRes.data : [])
+          .map((row: { requester_id?: string | null }) => row.requester_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      )
+
+      setPendingSentUserIds(sentSet)
+      setPendingReceivedUserIds(receivedSet)
+
+      const enrichedList: OwnerChatConversationSummary[] = rawList.map((conv) => {
+        const vId = conv.visitor_user_id ?? null
+        if (!vId) {
+          return {
+            ...conv,
+            visitor_avatar_url: null,
+            visitor_username: null,
+            visitor_relation: 'guest',
+          }
+        }
+
+        const prof = profilesMap.get(vId)
+        const relation: ParticipantRelationKind = agendaSet.has(vId)
+          ? 'in_agenda'
+          : 'registered'
+
+        return {
+          ...conv,
+          visitor_name: conv.visitor_name || prof?.full_name || prof?.username || null,
+          visitor_avatar_url: prof?.avatar_url ?? null,
+          visitor_username: prof?.username ?? null,
+          visitor_relation: relation,
+        }
+      })
+
+      setConversations(enrichedList)
+      setSelectedConvId((prev) => {
+        if (prev && enrichedList.some((c) => c.id === prev)) return prev
+        if (
+          initialConversationId &&
+          enrichedList.some((c) => c.id === initialConversationId)
+        ) {
+          return initialConversationId
+        }
+        return enrichedList[0]?.id ?? null
+      })
     }
     setLoadingConvs(false)
-}, [userId, listFilter, supabase, initialConversationId])
+  }, [userId, supabase, initialConversationId])
 
   useEffect(() => {
     if (!isOpen || !userId) return
@@ -334,6 +550,94 @@ const loadConversations = useCallback(async () => {
     setSelectedConvId(convId)
     setMobileShowThread(true)
     setFeedback(null)
+    setInviteFeedback(null)
+  }
+
+  const inviteButtonState: InviteButtonState = useMemo(() => {
+    const targetId = selectedConversation?.visitor_user_id
+    if (
+      !selectedConversation ||
+      !targetId ||
+      targetId === userId ||
+      selectedConversation.visitor_relation === 'in_agenda'
+    ) {
+      return 'hidden'
+    }
+    if (sendingInviteForUserId === targetId) return 'sending'
+    if (pendingSentUserIds.has(targetId)) return 'pending_sent'
+    if (pendingReceivedUserIds.has(targetId)) return 'pending_received'
+    return 'can_invite'
+  }, [
+    selectedConversation,
+    userId,
+    sendingInviteForUserId,
+    pendingSentUserIds,
+    pendingReceivedUserIds,
+  ])
+
+  const handleInviteToConnect = async () => {
+    const targetId = selectedConversation?.visitor_user_id
+    if (
+      !userId ||
+      !targetId ||
+      targetId === userId ||
+      inviteButtonState !== 'can_invite'
+    ) {
+      return
+    }
+
+    setSendingInviteForUserId(targetId)
+    setInviteFeedback(null)
+
+    const { error } = await supabase.from('connection_requests').insert({
+      requester_id: userId,
+      recipient_id: targetId,
+      source: 'chat',
+      status: 'pending',
+    })
+
+    setSendingInviteForUserId(null)
+
+    if (error) {
+      if (error.code === '23505') {
+        setPendingSentUserIds((prev) => new Set(prev).add(targetId))
+        setInviteFeedback(
+          lang === 'es'
+            ? 'Ya tienes una invitación pendiente con este usuario.'
+            : 'You already have a pending invitation with this user.'
+        )
+      } else {
+        setInviteFeedback(
+          lang === 'es'
+            ? 'No se pudo enviar la invitación.'
+            : 'Could not send invitation.'
+        )
+      }
+      return
+    }
+
+    setPendingSentUserIds((prev) => new Set(prev).add(targetId))
+    setInviteFeedback(
+      lang === 'es' ? 'Invitación enviada.' : 'Invitation sent.'
+    )
+
+    const notifyChannel = supabase.channel(`owner-activity-feed-${targetId}`)
+    notifyChannel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        void notifyChannel.send({
+          type: 'broadcast',
+          event: 'new_owner_activity',
+          payload: { source: 'connection_request', requesterId: userId },
+        })
+        setTimeout(() => {
+          void supabase.removeChannel(notifyChannel)
+        }, 400)
+      }
+    })
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('youbit:activity-sync'))
+    }
   }
 
   const emitOwnerTyping = (isTyping: boolean) => {
@@ -574,6 +878,14 @@ const loadConversations = useCallback(async () => {
                           : 'hover:bg-slate-800/60'
                       }`}
                     >
+                      <ParticipantAvatarWithBadge
+                        name={conv.visitor_name}
+                        avatarUrl={conv.visitor_avatar_url}
+                        relation={conv.visitor_relation}
+                        lang={lang}
+                        chatT={chatT}
+                        size="sm"
+                      />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-2">
                           <span className="text-xs sm:text-sm font-semibold text-white truncate">
@@ -625,8 +937,8 @@ const loadConversations = useCallback(async () => {
             ) : (
               <>
                 {/* Barra de contexto del hilo activo */}
-                <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-800 bg-slate-900/70 shrink-0">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-800 bg-slate-900/70 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setMobileShowThread(false)}
@@ -635,11 +947,37 @@ const loadConversations = useCallback(async () => {
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>{chatT.chatBackToListButton}</span>
                     </button>
+
+                    <ParticipantAvatarWithBadge
+                      name={selectedConversation.visitor_name}
+                      avatarUrl={selectedConversation.visitor_avatar_url}
+                      relation={selectedConversation.visitor_relation}
+                      lang={lang}
+                      chatT={chatT}
+                      size="md"
+                    />
+
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-white truncate">
-                        {selectedConversation.visitor_name ||
-                          (lang === 'es' ? 'Visitante' : 'Visitor')}
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs sm:text-sm font-semibold text-white truncate">
+                          {selectedConversation.visitor_name ||
+                            (lang === 'es' ? 'Visitante' : 'Visitor')}
+                        </p>
+                        {(() => {
+                          const meta = getRelationMeta(
+                            selectedConversation.visitor_relation,
+                            lang,
+                            chatT
+                          )
+                          return (
+                            <span
+                              className={`text-[10px] font-medium px-2 py-0.5 rounded-md border shrink-0 ${meta.pillClass}`}
+                            >
+                              {meta.label}
+                            </span>
+                          )
+                        })()}
+                      </div>
                       <p className="text-[11px] text-slate-400 uppercase">
                         {(selectedConversation.owner_language || 'es') +
                           ' ↔ ' +
@@ -648,28 +986,74 @@ const loadConversations = useCallback(async () => {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => void handleToggleBlock()}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer shrink-0 ${
-                      selectedConversation.status === 'blocked'
-                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
-                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30'
-                    }`}
-                  >
-                    {selectedConversation.status === 'blocked' ? (
-                      <>
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>{chatT.chatUnblockConversationButton}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Ban className="w-3.5 h-3.5" />
-                        <span>{chatT.chatBlockConversationButton}</span>
-                      </>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    {inviteButtonState === 'can_invite' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleInviteToConnect()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-600/20 text-blue-300 border border-blue-500/40 hover:bg-blue-600/30 transition-colors cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'es'
+                            ? 'Invitar a Conectar'
+                            : 'Invite to Connect'}
+                        </span>
+                      </button>
                     )}
-                  </button>
+
+                    {inviteButtonState === 'sending' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'es' ? 'Enviando...' : 'Sending...'}
+                        </span>
+                      </span>
+                    )}
+
+                    {inviteButtonState === 'pending_sent' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'es'
+                            ? 'Invitación pendiente'
+                            : 'Invitation pending'}
+                        </span>
+                      </span>
+                    )}
+
+                    {inviteButtonState === 'pending_received' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'es' ? 'Te invitó a conectar' : 'Invited you'}
+                        </span>
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => void handleToggleBlock()}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+                        selectedConversation.status === 'blocked'
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30'
+                      }`}
+                    >
+                      {selectedConversation.status === 'blocked' ? (
+                        <>
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          <span>{chatT.chatUnblockConversationButton}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>{chatT.chatBlockConversationButton}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Mensajes del hilo */}
@@ -756,7 +1140,12 @@ const loadConversations = useCallback(async () => {
                   ) : (
                     <span />
                   )}
-                  {feedback && <p className="text-xs text-rose-400">{feedback}</p>}
+                  <div className="flex items-center gap-3">
+                    {inviteFeedback && (
+                      <p className="text-[11px] text-blue-300">{inviteFeedback}</p>
+                    )}
+                    {feedback && <p className="text-xs text-rose-400">{feedback}</p>}
+                  </div>
                 </div>
 
                 {/* Caja de envío */}
