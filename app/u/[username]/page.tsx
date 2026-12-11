@@ -12,6 +12,8 @@ import ProfileOfflineSync from '@/components/ProfileOfflineSync'
 import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
+import { cookies } from 'next/headers'
+import { createServerClient } from '@supabase/ssr'
 
 // Permitir ruta bloqueante para evitar conflictos con el caché en desarrollo
 export const instant = false
@@ -64,6 +66,70 @@ export default async function PublicProfilePage({ params }: PageProps) {
 
   if (error || !profile || profile.is_active === false) {
     notFound()
+  }
+
+  let currentViewer: {
+    id: string
+    name: string | null
+    email: string | null
+    isInAgenda: boolean
+  } | null = null
+
+  try {
+    const cookieStore = await cookies()
+    const supabaseAuth = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll()
+          },
+          setAll() {
+            // Solo lectura en Server Component
+          },
+        },
+      }
+    )
+
+    const {
+      data: { user },
+    } = await supabaseAuth.auth.getUser()
+
+    if (user?.id) {
+      const [{ data: viewerProfile }, { data: connRow }] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('full_name, username, email')
+          .eq('id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('connections')
+          .select('id')
+          .eq('user_id', profile.id)
+          .eq('contact_id', user.id)
+          .maybeSingle(),
+      ])
+
+      const resolvedName =
+        viewerProfile?.full_name ||
+        viewerProfile?.username ||
+        (typeof user.user_metadata?.full_name === 'string'
+          ? user.user_metadata.full_name
+          : null) ||
+        (typeof user.user_metadata?.name === 'string'
+          ? user.user_metadata.name
+          : null)
+
+      currentViewer = {
+        id: user.id,
+        name: resolvedName,
+        email: viewerProfile?.email || user.email || null,
+        isInAgenda: Boolean(connRow),
+      }
+    }
+  } catch {
+    currentViewer = null
   }
 
   const { data: chatPluginRow } = await supabase
@@ -165,14 +231,18 @@ END:VCARD`
             )}
 
             {isPublicChatEnabled && (
-                <VisitorChatWidget
-                  ownerUserId={profile.id}
-                  ownerUsername={profile.username}
-                  ownerDisplayName={profile.full_name || profile.username}
-                  ownerLanguage={chatBaseLanguage}
-                  autoTranslate={chatAutoTranslate}
-                />
-              )}
+              <VisitorChatWidget
+                ownerUserId={profile.id}
+                ownerUsername={profile.username}
+                ownerDisplayName={profile.full_name || profile.username}
+                ownerLanguage={chatBaseLanguage}
+                autoTranslate={chatAutoTranslate}
+                viewerUserId={currentViewer?.id ?? null}
+                viewerDisplayName={currentViewer?.name ?? null}
+                viewerEmail={currentViewer?.email ?? null}
+                viewerIsInAgenda={currentViewer?.isInAgenda ?? false}
+              />
+            )}
 
             {/* Email Profesional */}
             {profile.email && (

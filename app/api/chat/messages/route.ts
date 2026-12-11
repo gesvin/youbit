@@ -56,36 +56,84 @@ export async function GET(req: NextRequest) {
     const conversationId = searchParams.get('conversationId')
     const ownerUserIdParam = searchParams.get('ownerUserId')
     const visitorToken = searchParams.get('visitorToken')
+    const viewerUserIdParam = searchParams.get('viewerUserId')
+    const authenticatedViewerId =
+      viewerUserIdParam || (await getAuthenticatedUserId(req))
     const limit = Math.min(
       100,
       Math.max(1, Number(searchParams.get('limit') || 40))
     )
     const before = searchParams.get('before')
 
-    if (!conversationId && !(ownerUserIdParam && visitorToken)) {
+    if (
+      !conversationId &&
+      !(ownerUserIdParam && (visitorToken || authenticatedViewerId))
+    ) {
       return NextResponse.json(
         { error: 'Parámetros insuficientes para cargar la conversación.' },
         { status: 400 }
       )
     }
 
-    let convQuery = supabase.from('chat_conversations').select('*')
+    let conversation: Record<string, unknown> | null = null
 
     if (conversationId) {
-      convQuery = convQuery.eq('id', conversationId)
-      if (visitorToken) {
-        convQuery = convQuery.eq('visitor_token', visitorToken)
+      let convByIdQuery = supabase
+        .from('chat_conversations')
+        .select('*')
+        .eq('id', conversationId)
+
+      if (authenticatedViewerId && visitorToken) {
+        convByIdQuery = convByIdQuery.or(
+          `visitor_user_id.eq.${authenticatedViewerId},visitor_token.eq.${visitorToken}`
+        )
+      } else if (authenticatedViewerId) {
+        convByIdQuery = convByIdQuery.eq('visitor_user_id', authenticatedViewerId)
+      } else if (visitorToken) {
+        convByIdQuery = convByIdQuery.eq('visitor_token', visitorToken)
       }
-    } else if (ownerUserIdParam && visitorToken) {
-      convQuery = convQuery
-        .eq('owner_user_id', ownerUserIdParam)
-        .eq('visitor_token', visitorToken)
+
+      const { data: convById, error: convByIdErr } =
+        await convByIdQuery.maybeSingle()
+
+      if (convByIdErr) {
+        return NextResponse.json(
+          { error: 'Conversación no encontrada.' },
+          { status: 404 }
+        )
+      }
+      conversation = convById
     }
 
-    const { data: conversation, error: convErr } =
-      await convQuery.maybeSingle()
+    if (!conversation && ownerUserIdParam) {
+      if (authenticatedViewerId) {
+        const { data: convByUser } = await supabase
+          .from('chat_conversations')
+          .select('*')
+          .eq('owner_user_id', ownerUserIdParam)
+          .eq('visitor_user_id', authenticatedViewerId)
+          .order('last_message_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
 
-    if (convErr || !conversation) {
+        conversation = convByUser
+      }
+
+      if (!conversation && visitorToken) {
+        const { data: convByToken } = await supabase
+          .from('chat_conversations')
+          .select('*')
+          .eq('owner_user_id', ownerUserIdParam)
+          .eq('visitor_token', visitorToken)
+          .order('last_message_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        conversation = convByToken
+      }
+    }
+
+    if (!conversation) {
       return NextResponse.json(
         { error: 'Conversación no encontrada.' },
         { status: 404 }
@@ -112,11 +160,14 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    const messages = (messagesDesc ?? []).reverse()
+    const rawDesc = messagesDesc ?? []
+    const hasMore = rawDesc.length === limit
+    const messages = [...rawDesc].reverse()
 
     return NextResponse.json({
       conversation,
       messages,
+      hasMore,
     })
   } catch {
     return NextResponse.json(
@@ -147,15 +198,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    let authenticatedUserId: string | null = null
-    if (senderType === 'owner') {
-      authenticatedUserId = await getAuthenticatedUserId(req)
-      if (!authenticatedUserId) {
-        return NextResponse.json(
-          { error: 'No autorizado. Debes iniciar sesión como propietario.' },
-          { status: 401 }
-        )
-      }
+    let authenticatedUserId: string | null =
+      await getAuthenticatedUserId(req)
+    if (senderType === 'owner' && !authenticatedUserId) {
+      return NextResponse.json(
+        { error: 'No autorizado. Debes iniciar sesión como propietario.' },
+        { status: 401 }
+      )
     }
 
     const ip =
@@ -283,6 +332,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Buscar o crear conversación 1 a 1
+    // Buscar o crear conversación 1 a 1
     let conversation: Record<string, unknown> | null = null
 
     if (typeof body.conversationId === 'string' && body.conversationId) {
@@ -293,6 +343,18 @@ export async function POST(req: NextRequest) {
         .eq('owner_user_id', ownerUserId)
         .maybeSingle()
       conversation = existingById
+    }
+
+    if (!conversation && senderType === 'visitor' && authenticatedUserId) {
+      const { data: existingByAuthUser } = await supabase
+        .from('chat_conversations')
+        .select('*')
+        .eq('owner_user_id', ownerUserId)
+        .eq('visitor_user_id', authenticatedUserId)
+        .order('last_message_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      conversation = existingByAuthUser
     }
 
     const visitorToken =
@@ -306,8 +368,23 @@ export async function POST(req: NextRequest) {
         .select('*')
         .eq('owner_user_id', ownerUserId)
         .eq('visitor_token', visitorToken)
+        .order('last_message_at', { ascending: false })
+        .limit(1)
         .maybeSingle()
       conversation = existingByVisitor
+    }
+
+    if (
+      conversation &&
+      senderType === 'visitor' &&
+      authenticatedUserId &&
+      !conversation.visitor_user_id
+    ) {
+      await supabase
+        .from('chat_conversations')
+        .update({ visitor_user_id: authenticatedUserId })
+        .eq('id', conversation.id)
+      conversation.visitor_user_id = authenticatedUserId
     }
 
     if (conversation && conversation.status === 'blocked') {
@@ -325,18 +402,24 @@ export async function POST(req: NextRequest) {
         : 'en'
 
     if (!conversation) {
-      if (!visitorToken) {
+      if (!visitorToken && !authenticatedUserId) {
         return NextResponse.json(
           { error: 'Falta visitorToken para iniciar la conversación.' },
           { status: 400 }
         )
-      }   
+      }
+
+      const resolvedToken =
+        visitorToken ||
+        (authenticatedUserId ? `auth_${authenticatedUserId}` : null)
 
       const { data: createdConv, error: createConvErr } = await supabase
         .from('chat_conversations')
         .insert({
           owner_user_id: ownerUserId,
-          visitor_token: visitorToken,
+          visitor_token: resolvedToken,
+          visitor_user_id:
+            senderType === 'visitor' ? authenticatedUserId : null,
           visitor_name:
             typeof body.visitorName === 'string' && body.visitorName.trim()
               ? body.visitorName.trim().slice(0, 80)

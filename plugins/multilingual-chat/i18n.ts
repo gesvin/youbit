@@ -49,6 +49,10 @@ export const chatTranslations = {
     chatVisitorSendError: 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
     chatVisitorPlainTextNotice: 'Mensaje enviado sin traducción automática.',
     chatCloseButtonLabel: 'Cerrar chat',
+    chatStateGuestBadge: 'Invitado',
+    chatStateRegisteredBadge: 'Usuario registrado · No en Agenda',
+    chatStateAgendaBadge: 'Contacto en Agenda',
+    chatLoadOlderMessagesButton: 'Cargar mensajes anteriores',
   },
   en: {
     chatConfigureButton: 'Configure',
@@ -98,6 +102,10 @@ export const chatTranslations = {
     chatVisitorSendError: 'Could not send message. Please try again.',
     chatVisitorPlainTextNotice: 'Message sent without automatic translation.',
     chatCloseButtonLabel: 'Close chat',
+    chatStateGuestBadge: 'Guest',
+    chatStateRegisteredBadge: 'Registered user · Not in Contacts',
+    chatStateAgendaBadge: 'Contact in Agenda',
+    chatLoadOlderMessagesButton: 'Load earlier messages',
   },
 } as const;
 

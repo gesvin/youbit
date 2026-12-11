@@ -12,6 +12,10 @@ interface VisitorChatWidgetProps {
   ownerDisplayName: string
   ownerLanguage?: string
   autoTranslate?: boolean
+  viewerUserId?: string | null
+  viewerDisplayName?: string | null
+  viewerEmail?: string | null
+  viewerIsInAgenda?: boolean
 }
 
 interface ChatMessageItem {
@@ -51,6 +55,10 @@ export default function VisitorChatWidget({
   ownerDisplayName,
   ownerLanguage = 'nl',
   autoTranslate = true,
+  viewerUserId = null,
+  viewerDisplayName = null,
+  viewerEmail = null,
+  viewerIsInAgenda = false,
 }: VisitorChatWidgetProps) {
   const supabase = useMemo(() => createClient(), [])
   const [isOpen, setIsOpen] = useState(false)
@@ -89,6 +97,34 @@ export default function VisitorChatWidget({
 
   const t = getChatTranslations(visitorLang)
 
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null)
+  const [hasMoreMessages, setHasMoreMessages] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+
+  const chatEntryState:
+    | 'guest'
+    | 'authenticated_not_in_agenda'
+    | 'contact_in_agenda' = !viewerUserId
+    ? 'guest'
+    : viewerIsInAgenda
+      ? 'contact_in_agenda'
+      : 'authenticated_not_in_agenda'
+
+  const isAuthenticatedViewer = chatEntryState !== 'guest'
+  const effectiveVisitorName = isAuthenticatedViewer
+    ? (viewerDisplayName || '').trim()
+    : visitorName
+  const effectiveVisitorEmail = isAuthenticatedViewer
+    ? (viewerEmail || '').trim()
+    : visitorEmail
+
+  const statusBadgeLabel =
+    chatEntryState === 'contact_in_agenda'
+      ? t.chatStateAgendaBadge
+      : chatEntryState === 'authenticated_not_in_agenda'
+        ? t.chatStateRegisteredBadge
+        : t.chatStateGuestBadge
+
   useEffect(() => {
     if (typeof window === 'undefined') return
     const convKey = `youbit_chat_conv_${ownerUserId}`
@@ -118,7 +154,8 @@ export default function VisitorChatWidget({
         const params = new URLSearchParams({
           conversationId,
           visitorToken,
-          limit: '40',
+          ...(viewerUserId ? { viewerUserId } : {}),
+          limit: '25',
         })
         const res = await fetch(`/api/chat/messages?${params.toString()}`, {
           cache: 'no-store',
@@ -127,6 +164,7 @@ export default function VisitorChatWidget({
         const data = await res.json().catch(() => ({}))
         if (!active || !Array.isArray(data?.messages)) return
         setMessages(data.messages as ChatMessageItem[])
+        setHasMoreMessages(Boolean(data?.hasMore))
       } catch {
         // Sin bloqueo si falla la sincronización puntual
       }
@@ -197,6 +235,51 @@ export default function VisitorChatWidget({
     }
   }, [isOpen, conversationId, visitorToken, supabase])
 
+  const handleLoadOlderMessages = async () => {
+    if (!conversationId || !visitorToken || loadingOlder || messages.length === 0) return
+    const oldestMsg = messages[0]
+    if (!oldestMsg?.created_at) return
+
+    const container = messagesContainerRef.current
+    const prevScrollHeight = container?.scrollHeight ?? 0
+
+    setLoadingOlder(true)
+    try {
+      const params = new URLSearchParams({
+        conversationId,
+        visitorToken,
+        ...(viewerUserId ? { viewerUserId } : {}),
+        limit: '25',
+        before: oldestMsg.created_at,
+      })
+      const res = await fetch(`/api/chat/messages?${params.toString()}`, {
+        cache: 'no-store',
+      })
+      if (!res.ok) return
+      const data = await res.json().catch(() => ({}))
+      if (!Array.isArray(data?.messages) || data.messages.length === 0) {
+        setHasMoreMessages(false)
+        return
+      }
+
+      const olderBatch = data.messages as ChatMessageItem[]
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id))
+        const uniqueOlder = olderBatch.filter((m) => !existingIds.has(m.id))
+        return [...uniqueOlder, ...prev]
+      })
+      setHasMoreMessages(Boolean(data?.hasMore))
+
+      requestAnimationFrame(() => {
+        if (container) {
+          container.scrollTop = container.scrollHeight - prevScrollHeight
+        }
+      })
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isOpen])
@@ -261,8 +344,9 @@ const notifyTyping = (hasText = true) => {
           ownerUserId,
           conversationId,
           visitorToken,
-          visitorName: visitorName.trim() || undefined,
-          visitorEmail: visitorEmail.trim() || undefined,
+          ...(viewerUserId ? { viewerUserId } : {}),
+          visitorName: effectiveVisitorName || undefined,
+          visitorEmail: effectiveVisitorEmail || undefined,
           senderType: 'visitor',
           text: cleanText,
           visitorLanguage: visitorLang,
@@ -325,10 +409,15 @@ const notifyTyping = (hasText = true) => {
           >
             <div className="w-full max-w-2xl h-[84vh] max-h-[780px] rounded-2xl bg-slate-900 border border-slate-700/90 p-4 sm:p-6 text-left flex flex-col gap-3.5 shadow-2xl">
               <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3 shrink-0">
-                <div>
-                  <p className="text-sm sm:text-base font-semibold text-white">
-                    {t.chatVisitorTitle} · {ownerDisplayName || `@${ownerUsername}`}
-                  </p>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm sm:text-base font-semibold text-white">
+                      {t.chatVisitorTitle} · {ownerDisplayName || `@${ownerUsername}`}
+                    </p>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800/90 text-slate-300 border border-slate-700/80">
+                      {statusBadgeLabel}
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-400">{t.chatVisitorSubtitle}</p>
                 </div>
                 <button
@@ -362,7 +451,7 @@ const notifyTyping = (hasText = true) => {
                 </select>
               </div>
 
-              {!conversationId && (
+              {!isAuthenticatedViewer && !conversationId && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
                   <input
                     type="text"
@@ -381,7 +470,23 @@ const notifyTyping = (hasText = true) => {
                 </div>
               )}
 
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 p-3.5">
+              <div
+                ref={messagesContainerRef}
+                className="flex-1 min-h-0 overflow-y-auto space-y-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 p-3.5"
+              >
+                {hasMoreMessages && messages.length > 0 && (
+                  <div className="flex justify-center pb-1">
+                    <button
+                      type="button"
+                      disabled={loadingOlder}
+                      onClick={() => void handleLoadOlderMessages()}
+                      className="px-3 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 disabled:opacity-50 text-[11px] font-medium text-blue-300 border border-slate-700 transition-colors cursor-pointer"
+                    >
+                      {loadingOlder ? '...' : t.chatLoadOlderMessagesButton}
+                    </button>
+                  </div>
+                )}
+                
                 {messages.length === 0 ? (
                   <p className="text-xs text-slate-500 text-center py-8">{t.chatVisitorEmptyState}</p>
                 ) : (
