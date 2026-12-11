@@ -98,16 +98,16 @@ export default async function PublicProfilePage({ params }: PageProps) {
 
     if (user?.id) {
       const [{ data: viewerProfile }, { data: connRow }] = await Promise.all([
-        supabase
+        supabaseAuth
           .from('profiles')
           .select('full_name, username, email')
           .eq('id', user.id)
           .maybeSingle(),
-        supabase
+        supabaseAuth
           .from('connections')
           .select('id')
-          .eq('user_id', profile.id)
-          .eq('contact_id', user.id)
+          .eq('user_id', user.id)
+          .eq('contact_id', profile.id)
           .maybeSingle(),
       ])
 
