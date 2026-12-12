@@ -41,6 +41,7 @@ const VISITOR_LANGUAGES = [
   { code: 'ar', label: 'العربية (AR)' },
   { code: 'tr', label: 'Türkçe (TR)' },
   { code: 'pl', label: 'Polski (PL)' },
+  { code: 'zh', label: '中文 (ZH)' },
 ]
 
 function detectBrowserLang(): string {
@@ -67,7 +68,7 @@ export default function VisitorChatWidget({
     const saved = localStorage.getItem(`youbit_chat_lang_${ownerUserId}`)
     return saved || detectBrowserLang()
   })
-  const [visitorToken, setVisitorToken] = useState<string>(() => {
+  const [visitorToken] = useState<string>(() => {
     if (typeof window === 'undefined') return ''
     const tokenKey = `youbit_chat_visitor_token_${ownerUserId}`
     let existingToken = localStorage.getItem(tokenKey)
@@ -143,8 +144,13 @@ export default function VisitorChatWidget({
 
   useEffect(() => {
     if (!isOpen || !conversationId || !visitorToken) {
-      setIsOwnerTyping(false)
-      return
+      let cancelled = false
+      void Promise.resolve().then(() => {
+        if (!cancelled) setIsOwnerTyping(false)
+      })
+      return () => {
+        cancelled = true
+      }
     }
 
     let active = true
@@ -508,7 +514,22 @@ const notifyTyping = (hasText = true) => {
                             : 'mr-auto bg-slate-800/95 border border-slate-700/70 text-slate-200'
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">{displayText}</p>
+                        <p
+                          dir={
+                            (!isVisitor && hasTranslation && !preferOriginal
+                              ? msg.translated_lang
+                              : msg.original_lang
+                            )
+                              ?.trim()
+                              .toLowerCase()
+                              .startsWith('ar')
+                              ? 'rtl'
+                              : 'ltr'
+                          }
+                          className="whitespace-pre-wrap break-words leading-relaxed"
+                        >
+                          {displayText}
+                        </p>
                         {!isVisitor && hasTranslation && (
                         <button
                           type="button"

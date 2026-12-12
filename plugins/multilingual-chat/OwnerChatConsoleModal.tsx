@@ -36,6 +36,7 @@ export interface OwnerChatConversationSummary {
   last_message_preview: string | null
   last_message_at: string | null
   unread_by_owner: number | null
+  archived_at?: string | null
   status: string | null
   visitor_avatar_url?: string | null
   visitor_username?: string | null
@@ -177,6 +178,11 @@ function ParticipantAvatarWithBadge({
   )
 }
 
+function isRtlLanguageCode(code: string | null | undefined): boolean {
+  if (!code) return false
+  return code.trim().toLowerCase().startsWith('ar')
+}
+
 export default function OwnerChatConsoleModal({
   isOpen,
   onClose,
@@ -196,10 +202,7 @@ export default function OwnerChatConsoleModal({
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(
     Boolean(initialConversationId)
   )
-
-  const [pinnedConvId, setPinnedConvId] = useState<string | null>(
-    initialConversationId
-  )
+  
 
   const [searchQuery, setSearchQuery] = useState('')
   const [messages, setMessages] = useState<OwnerChatMessage[]>([])
@@ -207,29 +210,44 @@ export default function OwnerChatConsoleModal({
   const [replyText, setReplyText] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
-const [feedback, setFeedback] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<string | null>(null)
   const [inviteFeedback, setInviteFeedback] = useState<string | null>(null)
   const [sendingInviteForUserId, setSendingInviteForUserId] = useState<string | null>(null)
   const [pendingSentUserIds, setPendingSentUserIds] = useState<Set<string>>(new Set())
   const [pendingReceivedUserIds, setPendingReceivedUserIds] = useState<Set<string>>(new Set())
   const bottomRef = useRef<HTMLDivElement | null>(null)
-  const [listFilter, setListFilter] = useState<'all' | 'pending'>('all')
+  const [listFilter, setListFilter] = useState<'all' | 'archived'>('all')
+  const [contextMenu, setContextMenu] = useState<{
+    convId: string
+    x: number
+    y: number
+  } | null>(null)
   const [isVisitorTyping, setIsVisitorTyping] = useState(false)
   const ownerTypingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const lastOwnerTypingSentRef = useRef<number>(0)
   const visitorTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  useEffect(() => {
-    if (!isOpen) {
-      setPinnedConvId(null)
-      setInviteFeedback(null)
-      return
-    }
-    setSelectedConvId(initialConversationId)
-    setPinnedConvId(initialConversationId)
-    setMobileShowThread(Boolean(initialConversationId))
+  const handleCloseModal = () => {
     setFeedback(null)
     setInviteFeedback(null)
+    setMobileShowThread(false)
+    setContextMenu(null)
+    onClose()
+  }
+
+  useEffect(() => {
+    if (!isOpen) return
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return
+      setSelectedConvId(initialConversationId)
+      setMobileShowThread(Boolean(initialConversationId))
+      setFeedback(null)
+      setInviteFeedback(null)
+    })
+    return () => {
+      active = false
+    }
   }, [isOpen, initialConversationId])
 
   const loadConversations = useCallback(async () => {
@@ -240,7 +258,7 @@ const [feedback, setFeedback] = useState<string | null>(null)
       supabase
         .from('chat_conversations')
         .select(
-          'id, owner_user_id, visitor_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status'
+          'id, owner_user_id, visitor_user_id, visitor_name, visitor_language, owner_language, last_message_preview, last_message_at, unread_by_owner, status, archived_at'
         )
         .eq('owner_user_id', userId)
         .neq('status', 'blocked')
@@ -350,13 +368,24 @@ const [feedback, setFeedback] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isOpen || !userId) return
-    void loadConversations()
+    let active = true
+    void Promise.resolve().then(() => {
+      if (active) void loadConversations()
+    })
+    return () => {
+      active = false
+    }
   }, [isOpen, userId, loadConversations])
 
   useEffect(() => {
     if (!isOpen || !selectedConvId) {
-      setMessages([])
-      return
+      let cancelled = false
+      void Promise.resolve().then(() => {
+        if (!cancelled) setMessages([])
+      })
+      return () => {
+        cancelled = true
+      }
     }
 
     let active = true
@@ -513,33 +542,75 @@ const [feedback, setFeedback] = useState<string | null>(null)
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isVisitorTyping, selectedConvId, isOpen])
 
+  const activeConversations = useMemo(
+    () => conversations.filter((c) => !c.archived_at),
+    [conversations]
+  )
+
+  const archivedConversations = useMemo(
+    () => conversations.filter((c) => Boolean(c.archived_at)),
+    [conversations]
+  )
+
   const pendingConversationsCount = useMemo(
     () =>
-      conversations.filter(
+      activeConversations.filter(
         (c) =>
           c.status !== 'blocked' &&
           Math.max(0, Number(c.unread_by_owner ?? 0)) > 0
       ).length,
-    [conversations]
+    [activeConversations]
   )
+
+  useEffect(() => {
+    if (!contextMenu) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null)
+    }
+    const handleClickOutside = () => setContextMenu(null)
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('click', handleClickOutside)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('click', handleClickOutside)
+    }
+  }, [contextMenu])
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return conversations.filter((c) => {
-      if (listFilter === 'pending') {
-        const unread = Math.max(0, Number(c.unread_by_owner ?? 0))
-        const isStillPinnedPending = c.id === pinnedConvId && unread > 0
-        if (unread === 0 && !isStillPinnedPending) {
-          return false
-        }
-      }
+    const baseList =
+      listFilter === 'archived' ? archivedConversations : activeConversations
+
+    const searched = baseList.filter((c) => {
       if (!q) return true
       const name = (c.visitor_name || '').toLowerCase()
       const preview = (c.last_message_preview || '').toLowerCase()
       const visitorLang = (c.visitor_language || '').toLowerCase()
       return name.includes(q) || preview.includes(q) || visitorLang.includes(q)
     })
-  }, [conversations, listFilter, pinnedConvId, searchQuery])
+
+    if (listFilter === 'archived') {
+      return [...searched].sort((a, b) => {
+        const aTime = a.archived_at ? new Date(a.archived_at).getTime() : 0
+        const bTime = b.archived_at ? new Date(b.archived_at).getTime() : 0
+        return bTime - aTime
+      })
+    }
+
+    return [...searched].sort((a, b) => {
+      const aUnread =
+        a.status !== 'blocked' ? Math.max(0, Number(a.unread_by_owner ?? 0)) : 0
+      const bUnread =
+        b.status !== 'blocked' ? Math.max(0, Number(b.unread_by_owner ?? 0)) : 0
+      const aPending = aUnread > 0 ? 1 : 0
+      const bPending = bUnread > 0 ? 1 : 0
+      if (aPending !== bPending) return bPending - aPending
+
+      const aLast = a.last_message_at ? new Date(a.last_message_at).getTime() : 0
+      const bLast = b.last_message_at ? new Date(b.last_message_at).getTime() : 0
+      return bLast - aLast
+    })
+  }, [activeConversations, archivedConversations, listFilter, searchQuery])
 
   const selectedConversation = useMemo(
     () => conversations.find((c) => c.id === selectedConvId) ?? null,
@@ -725,7 +796,6 @@ const [feedback, setFeedback] = useState<string | null>(null)
       }
 
       setReplyText('')
-      setPinnedConvId((prev) => (prev === selectedConvId ? null : prev))
       setConversations((prev) =>
         prev.map((c) =>
           c.id === selectedConvId ? { ...c, unread_by_owner: 0 } : c
@@ -743,33 +813,76 @@ const [feedback, setFeedback] = useState<string | null>(null)
     }
   }
 
-  const handleToggleBlock = async () => {
-    if (!selectedConversation || updatingStatus) return
-    const nextStatus =
-      selectedConversation.status === 'blocked' ? 'open' : 'blocked'
-    setUpdatingStatus(true)
-    const { error } = await supabase
-      .from('chat_conversations')
-      .update({ status: nextStatus })
-      .eq('id', selectedConversation.id)
-      .eq('owner_user_id', userId)
+  const handleToggleArchive = async (conv: OwnerChatConversationSummary) => {
+    if (!userId) return
+    const currentlyArchived = Boolean(conv.archived_at)
+    const nextArchivedAt = currentlyArchived ? null : new Date().toISOString()
 
-    setUpdatingStatus(false)
-    if (!error) {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedConversation.id ? { ...c, status: nextStatus } : c
-        )
+    setContextMenu(null)
+    setInviteFeedback(null)
+    setConversations((prev) =>
+      prev.map((item) =>
+        item.id === conv.id ? { ...item, archived_at: nextArchivedAt } : item
       )
-    }
+    )
+
+    const { error } = await supabase
+    .from('chat_conversations')
+    .update({ archived_at: nextArchivedAt })
+    .eq('id', conv.id)
+    .eq('owner_user_id', userId)
+
+  if (error) {
+    setInviteFeedback(
+      chatT.chatArchiveErrorFeedback ||
+        (lang === 'es'
+          ? 'No se pudo actualizar el estado de archivado.'
+          : 'Could not update archive status.')
+    )
+    await loadConversations()
+    return
   }
+
+  setInviteFeedback(
+    currentlyArchived
+      ? chatT.chatUnarchiveSuccessFeedback ||
+          (lang === 'es' ? 'Chat desarchivado.' : 'Chat unarchived.')
+      : chatT.chatArchiveSuccessFeedback ||
+          (lang === 'es' ? 'Chat archivado.' : 'Chat archived.')
+  )
+  await loadConversations()
+}
+
+  const handleToggleBlock = async () => {
+  if (!selectedConversation || updatingStatus) return
+  const nextStatus =
+    selectedConversation.status === 'blocked' ? 'open' : 'blocked'
+  setUpdatingStatus(true)
+  const { error } = await supabase
+    .from('chat_conversations')
+    .update({ status: nextStatus })
+    .eq('id', selectedConversation.id)
+    .eq('owner_user_id', userId)
+
+  setUpdatingStatus(false)
+  if (!error) {
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === selectedConversation.id ? { ...c, status: nextStatus } : c
+      )
+    )
+  }
+}
 
   if (!isOpen || typeof document === 'undefined') return null
 
   const headerTitle =
-    mode === 'pending' && listFilter === 'pending' && pendingConversationsCount > 0
-      ? chatT.chatPendingConversationsLabel
-      : chatT.chatInboxTitle
+    listFilter === 'archived'
+      ? chatT.chatArchivedTabLabel ||
+        (lang === 'es' ? 'Archivados' : 'Archived')
+      : mode === 'pending' && pendingConversationsCount > 0
+        ? chatT.chatPendingConversationsLabel
+        : chatT.chatInboxTitle
 
   return createPortal(
     <div
@@ -791,7 +904,7 @@ const [feedback, setFeedback] = useState<string | null>(null)
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             aria-label={chatT.chatCloseButtonLabel}
             className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
@@ -828,18 +941,20 @@ const [feedback, setFeedback] = useState<string | null>(null)
                       : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
                   }`}
                 >
-                  {lang === 'es' ? 'Todas' : 'All'} ({conversations.length})
+                  {lang === 'es' ? 'Todas' : 'All'} ({activeConversations.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setListFilter('pending')}
+                  onClick={() => setListFilter('archived')}
                   className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
-                    listFilter === 'pending'
+                    listFilter === 'archived'
                       ? 'bg-blue-600 text-white'
                       : 'bg-slate-950/80 text-slate-400 hover:text-slate-200 border border-slate-800'
                   }`}
                 >
-                  {chatT.chatPendingBadgeLabel} ({pendingConversationsCount})                  
+                  {chatT.chatArchivedTabLabel ||
+                    (lang === 'es' ? 'Archivados' : 'Archived')}{' '}
+                  ({archivedConversations.length})
                 </button>
               </div>
             </div>
@@ -853,10 +968,11 @@ const [feedback, setFeedback] = useState<string | null>(null)
                 </p>
               ) : filteredConversations.length === 0 ? (
                 <p className="p-6 text-xs text-slate-400 text-center">
-                  {mode === 'pending'
-                    ? lang === 'es'
-                      ? 'No hay conversaciones pendientes.'
-                      : 'No pending conversations.'
+                  {listFilter === 'archived'
+                    ? chatT.chatNoArchivedConversations ||
+                      (lang === 'es'
+                        ? 'No hay conversaciones archivadas.'
+                        : 'No archived conversations.')
                     : lang === 'es'
                       ? 'No hay conversaciones todavía.'
                       : 'No conversations yet.'}
@@ -872,10 +988,29 @@ const [feedback, setFeedback] = useState<string | null>(null)
                       key={conv.id}
                       type="button"
                       onClick={() => handleSelectConversation(conv.id)}
-                      className={`w-full text-left p-3.5 flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        const menuWidth = 176
+                        const menuHeight = 44
+                        const safeX = Math.min(
+                          e.clientX,
+                          window.innerWidth - menuWidth - 12
+                        )
+                        const safeY = Math.min(
+                          e.clientY,
+                          window.innerHeight - menuHeight - 12
+                        )
+                        setContextMenu({
+                          convId: conv.id,
+                          x: Math.max(12, safeX),
+                          y: Math.max(12, safeY),
+                        })
+                      }}
+                      className={`w-full text-left px-3.5 py-3 flex items-center gap-3 transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-600/20 border-l-2 border-l-blue-500'
-                          : 'hover:bg-slate-800/60'
+                          ? 'bg-slate-800/90'
+                          : 'hover:bg-slate-800/50'
                       }`}
                     >
                       <ParticipantAvatarWithBadge
@@ -1101,7 +1236,18 @@ const [feedback, setFeedback] = useState<string | null>(null)
                             </span>
                           </div>
 
-                          <p className="whitespace-pre-wrap break-words leading-relaxed">
+                          <p
+                            dir={
+                              isRtlLanguageCode(
+                                !isOwner && msg.was_translated && msg.translated_text
+                                  ? msg.translated_lang
+                                  : msg.original_lang
+                              )
+                                ? 'rtl'
+                                : 'ltr'
+                            }
+                            className="whitespace-pre-wrap break-words leading-relaxed"
+                          >
                             {primaryText}
                           </p>
 
@@ -1183,6 +1329,32 @@ const [feedback, setFeedback] = useState<string | null>(null)
           </section>
         </div>
       </div>
+      {contextMenu && (() => {
+          const targetConv = conversations.find((c) => c.id === contextMenu.convId)
+          if (!targetConv) return null
+          const isArchived = Boolean(targetConv.archived_at)
+          return (
+            <div
+              role="menu"
+              style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
+              onClick={(e) => e.stopPropagation()}
+              className="fixed z-[120] w-44 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl py-1"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void handleToggleArchive(targetConv)}
+                className="w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                {isArchived
+                  ? chatT.chatUnarchiveChatAction ||
+                    (lang === 'es' ? 'Desarchivar chat' : 'Unarchive chat')
+                  : chatT.chatArchiveChatAction ||
+                    (lang === 'es' ? 'Archivar chat' : 'Archive chat')}
+              </button>
+            </div>
+          )
+        })()}
     </div>,
     document.body
   )
