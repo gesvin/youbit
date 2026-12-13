@@ -67,6 +67,10 @@ export const chatTranslations = {
     chatInviteSentFeedback: 'Invitación enviada.',
     chatInviteDuplicateFeedback: 'Ya tienes una invitación pendiente con este usuario.',
     chatInviteErrorFeedback: 'No se pudo enviar la invitación.',
+    chatRoleOwnerBadge: 'Tu bandeja',
+    chatRoleVisitorBadge: 'Iniciado por ti',
+    chatCounterpartOwnerFallback: 'Anfitrión',
+    chatOwnerOnlyActionNotice: 'Esta acción solo está disponible para el propietario del chat.',
   },
   en: {
     chatConfigureButton: 'Configure',
@@ -134,6 +138,10 @@ export const chatTranslations = {
     chatInviteSentFeedback: 'Invitation sent.',
     chatInviteDuplicateFeedback: 'You already have a pending invitation with this user.',
     chatInviteErrorFeedback: 'Could not send invitation.',
+    chatRoleOwnerBadge: 'Your inbox',
+    chatRoleVisitorBadge: 'Started by you',
+    chatCounterpartOwnerFallback: 'Host',
+    chatOwnerOnlyActionNotice: 'This action is only available to the chat owner.',
   },
 } as const;
 

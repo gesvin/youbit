@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
     const visitorToken = searchParams.get('visitorToken')
     const viewerUserIdParam = searchParams.get('viewerUserId')
     const authenticatedViewerId =
-      viewerUserIdParam || (await getAuthenticatedUserId(req))
+      (await getAuthenticatedUserId(req)) || viewerUserIdParam
     const limit = Math.min(
       100,
       Math.max(1, Number(searchParams.get('limit') || 40))
@@ -292,13 +292,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const viaLinkOrQr = Boolean(body.viaLinkOrQr)
-    if (visibility === 'link_only' && senderType === 'visitor' && !viaLinkOrQr) {
-      return NextResponse.json(
-        { error: 'Este chat solo está disponible mediante enlace o QR.' },
-        { status: 403 }
-      )
-    }
+    
 
     const ownerBaseLang =
       typeof pluginConfig.base_language === 'string'
@@ -331,7 +325,6 @@ export async function POST(req: NextRequest) {
       ).toISOString()
     }
 
-    // Buscar o crear conversación 1 a 1
     // Buscar o crear conversación 1 a 1
     let conversation: Record<string, unknown> | null = null
 
@@ -387,6 +380,18 @@ export async function POST(req: NextRequest) {
       conversation.visitor_user_id = authenticatedUserId
     }
 
+    if (
+      conversation &&
+      senderType === 'visitor' &&
+      conversation.visitor_user_id &&
+      authenticatedUserId !== conversation.visitor_user_id
+    ) {
+      return NextResponse.json(
+        { error: 'No tienes permiso para escribir en esta conversación.' },
+        { status: 403 }
+      )
+    }
+
     if (conversation && conversation.status === 'blocked') {
       return NextResponse.json(
         { error: 'Esta conversación está bloqueada.' },
@@ -401,7 +406,16 @@ export async function POST(req: NextRequest) {
         ? conversation.visitor_language
         : 'en'
 
+    const viaLinkOrQr = Boolean(body.viaLinkOrQr)
+
     if (!conversation) {
+      if (visibility === 'link_only' && senderType === 'visitor' && !viaLinkOrQr) {
+        return NextResponse.json(
+          { error: 'Este chat solo está disponible mediante enlace o QR.' },
+          { status: 403 }
+        )
+      }
+
       if (!visitorToken && !authenticatedUserId) {
         return NextResponse.json(
           { error: 'Falta visitorToken para iniciar la conversación.' },
@@ -466,11 +480,11 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // const activeConversation = conversation
+    const activeConversation = conversation
 
-    const conversationId = String(conversation.id)
-    const convVisitorLang = String(conversation.visitor_language || visitorLang)
-    const convOwnerLang = String(conversation.owner_language || ownerBaseLang)
+    const conversationId = String(activeConversation.id)
+    const convVisitorLang = String(activeConversation.visitor_language || visitorLang)
+    const convOwnerLang = String(activeConversation.owner_language || ownerBaseLang)
 
     const sourceLang = senderType === 'visitor' ? convVisitorLang : convOwnerLang
     const targetLang = senderType === 'visitor' ? convOwnerLang : convVisitorLang
@@ -566,7 +580,7 @@ export async function POST(req: NextRequest) {
       translationResult.translatedText || rawText
     ).slice(0, 140)
 
-    const currentUnread = Number(conversation.unread_by_owner ?? 0)
+    const currentUnread = Number(activeConversation.unread_by_owner ?? 0)
     await supabase
       .from('chat_conversations')
       .update({
@@ -608,8 +622,8 @@ export async function POST(req: NextRequest) {
       await notifyOwnerNewChatMessage({
         ownerUserId,
         visitorName:
-          typeof conversation.visitor_name === 'string'
-            ? conversation.visitor_name
+          typeof activeConversation.visitor_name === 'string'
+            ? activeConversation.visitor_name
             : null,
         previewText: translationResult.translatedText || rawText,
         conversationId,
