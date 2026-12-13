@@ -202,7 +202,15 @@ export default function OwnerChatConsoleModal({
   const chatT = getChatTranslations(lang)
 
   const [conversations, setConversations] = useState<OwnerChatConversationSummary[]>([])
+  const conversationsRef = useRef<OwnerChatConversationSummary[]>([])
+
+  useEffect(() => {
+    conversationsRef.current = conversations
+  }, [conversations])
+
+
   const [loadingConvs, setLoadingConvs] = useState(false)
+  const isLoadingConvsRef = useRef(false)
   const [selectedConvId, setSelectedConvId] = useState<string | null>(
     initialConversationId
   )
@@ -258,8 +266,13 @@ export default function OwnerChatConsoleModal({
   }, [isOpen, initialConversationId])
 
   const loadConversations = useCallback(async () => {
-    if (!userId) return
-    setLoadingConvs(true)
+    if (!userId || isLoadingConvsRef.current) return
+    isLoadingConvsRef.current = true
+    if (conversationsRef.current.length === 0) {
+      setLoadingConvs(true)
+    }
+
+    try {
 
     const [convsRes, myConnectionsRes, sentPendingRes, receivedPendingRes] = await Promise.all([
       supabase
@@ -385,10 +398,12 @@ export default function OwnerChatConsoleModal({
         const relation: ParticipantRelationKind = agendaSet.has(ownerId)
           ? 'in_agenda'
           : 'registered'
+        const counterpartOwnerFallback =
+          getChatTranslations(lang).chatCounterpartOwnerFallback
         const ownerDisplayName =
           ownerProf?.full_name ||
           ownerProf?.username ||
-          chatT.chatCounterpartOwnerFallback
+          counterpartOwnerFallback
 
         return {
           ...conv,
@@ -416,8 +431,11 @@ export default function OwnerChatConsoleModal({
         return enrichedList[0]?.id ?? null
       })
     }
-    setLoadingConvs(false)
-  }, [userId, supabase, initialConversationId, chatT.chatCounterpartOwnerFallback])
+    } finally {
+      isLoadingConvsRef.current = false
+      setLoadingConvs(false)
+    }
+  }, [userId, supabase, initialConversationId, lang])
 
   useEffect(() => {
     if (!isOpen || !userId) return
@@ -434,7 +452,11 @@ export default function OwnerChatConsoleModal({
     if (!isOpen || !selectedConvId) {
       let cancelled = false
       void Promise.resolve().then(() => {
-        if (!cancelled) setMessages([])
+        if (!cancelled) {
+          setMessages([])
+          setLoadingMsgs(false)
+          setIsVisitorTyping(false)
+        }
       })
       return () => {
         cancelled = true
@@ -449,10 +471,10 @@ export default function OwnerChatConsoleModal({
       if (active) setLoadingMsgs(true)
     })
 
-    const activeConv = conversations.find((c) => c.id === convId)
+    const activeConv = conversationsRef.current.find((c) => c.id === convId)
     const isCurrentOwner = activeConv?.owner_user_id === userId
 
-    Promise.all([
+    void Promise.all([
       supabase
         .from('chat_messages')
         .select(
@@ -473,62 +495,65 @@ export default function OwnerChatConsoleModal({
               .eq('id', convId),
           ]
         : []),
-    ]).then(([msgsRes]) => {
+    ])
+      .then(([msgsRes]) => {
+        if (!active) return
 
-      if (isCurrentOwner) {
-        setConversations((prev) =>
-          prev.map((c) => (c.id === convId ? { ...c, unread_by_owner: 0 } : c))
-        )
-      }
+        if (!msgsRes.error && msgsRes.data) {
+          setMessages(msgsRes.data as OwnerChatMessage[])
+        }
 
-      if (!active) return
+        if (isCurrentOwner) {
+          setConversations((prev) => {
+            const current = prev.find((c) => c.id === convId)
+            if (!current || (current.unread_by_owner ?? 0) === 0) return prev
+            return prev.map((c) =>
+              c.id === convId ? { ...c, unread_by_owner: 0 } : c
+            )
+          })
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingMsgs(false)
+      })
 
-      const channel = supabase
-        .channel(`chat-conv-${convId}`, {
-          config: { broadcast: { ack: false } },
-        })
-        .on('broadcast', { event: 'typing' }, (payload) => {
-          if (!active) return
-          const data = (payload?.payload ?? payload) as {
-            conversationId?: string
-            senderType?: string
-            isTyping?: boolean
-          }
-          if (
-            data?.conversationId !== convId ||
-            data?.senderType !== 'visitor'
-          ) {
-            return
-          }
+    const channel = supabase
+      .channel(`chat-conv-${convId}`, {
+        config: { broadcast: { ack: false } },
+      })
+      .on('broadcast', { event: 'typing' }, (payload) => {
+        if (!active) return
+        const data = (payload?.payload ?? payload) as {
+          conversationId?: string
+          senderType?: string
+          isTyping?: boolean
+        }
+        if (
+          data?.conversationId !== convId ||
+          data?.senderType !== 'visitor'
+        ) {
+          return
+        }
 
-          if (visitorTypingTimeoutRef.current) {
-            clearTimeout(visitorTypingTimeoutRef.current)
-            visitorTypingTimeoutRef.current = null
-          }
+        if (visitorTypingTimeoutRef.current) {
+          clearTimeout(visitorTypingTimeoutRef.current)
+          visitorTypingTimeoutRef.current = null
+        }
 
-          if (data.isTyping === false) {
-            setIsVisitorTyping(false)
-            return
-          }
+        if (data.isTyping === false) {
+          setIsVisitorTyping(false)
+          return
+        }
 
-          setIsVisitorTyping(true)
-          visitorTypingTimeoutRef.current = setTimeout(() => {
-            if (active) setIsVisitorTyping(false)
-          }, 2500)
-        })
-        .subscribe()
+        setIsVisitorTyping(true)
+        visitorTypingTimeoutRef.current = setTimeout(() => {
+          if (active) setIsVisitorTyping(false)
+        }, 2500)
+      })
+      .subscribe()
 
-      typingChannel = channel
-      ownerTypingChannelRef.current = channel
-
-      if (!msgsRes.error && msgsRes.data) {
-        setMessages(msgsRes.data as OwnerChatMessage[])
-      }
-      setConversations((prev) =>
-        prev.map((c) => (c.id === convId ? { ...c, unread_by_owner: 0 } : c))
-      )
-      setLoadingMsgs(false)
-    })
+    typingChannel = channel
+    ownerTypingChannelRef.current = channel
 
     return () => {
       active = false
@@ -542,7 +567,8 @@ export default function OwnerChatConsoleModal({
         void supabase.removeChannel(typingChannel)
       }
     }
-  }, [isOpen, selectedConvId, supabase, conversations, userId])
+  }, [isOpen, selectedConvId, supabase, userId])
+
 
   useEffect(() => {
     if (!isOpen || !userId) return
@@ -555,35 +581,73 @@ export default function OwnerChatConsoleModal({
           event: 'INSERT',
           schema: 'public',
           table: 'chat_messages',
+          ...(selectedConvId ? { filter: `conversation_id=eq.${selectedConvId}` } : {}),
         },
         (payload) => {
           const incoming = payload.new as OwnerChatMessage
           if (!incoming?.id || !incoming?.conversation_id) return
 
-          if (incoming.conversation_id === selectedConvId) {
+          const knownConv = conversationsRef.current.find(
+            (c) => c.id === incoming.conversation_id
+          )
+          if (!knownConv && incoming.conversation_id !== selectedConvId) {
+            return
+          }
+
+          const preview = (
+            incoming.translated_text ||
+            incoming.original_text ||
+            ''
+          ).slice(0, 140)
+          const isCurrentOpenConv = incoming.conversation_id === selectedConvId
+
+          setConversations((prev) =>
+            prev.map((c) => {
+              if (c.id !== incoming.conversation_id) return c
+              const isOwner = c.owner_user_id === userId
+              const shouldIncrementUnread =
+                isOwner &&
+                incoming.sender_type === 'visitor' &&
+                !isCurrentOpenConv &&
+                c.status !== 'blocked'
+
+              return {
+                ...c,
+                last_message_preview: preview || c.last_message_preview,
+                last_message_at: incoming.created_at || new Date().toISOString(),
+                unread_by_owner: shouldIncrementUnread
+                  ? Math.max(0, Number(c.unread_by_owner ?? 0)) + 1
+                  : isCurrentOpenConv && isOwner
+                    ? 0
+                    : c.unread_by_owner,
+              }
+            })
+          )
+
+          if (isCurrentOpenConv) {
             setMessages((prev) =>
               prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
             )
             if (incoming.sender_type === 'visitor') {
-                if (incoming.sender_type === 'visitor') {
-                    if (visitorTypingTimeoutRef.current) {
-                        clearTimeout(visitorTypingTimeoutRef.current)
-                        visitorTypingTimeoutRef.current = null
-                    }
-                    setIsVisitorTyping(false)
-                }
-              void supabase
-                .from('chat_messages')
-                .update({ read_by_owner: true })
-                .eq('id', incoming.id)
-              void supabase
-                .from('chat_conversations')
-                .update({ unread_by_owner: 0 })
-                .eq('id', incoming.conversation_id)
+              if (visitorTypingTimeoutRef.current) {
+                clearTimeout(visitorTypingTimeoutRef.current)
+                visitorTypingTimeoutRef.current = null
+              }
+              setIsVisitorTyping(false)
+              if (knownConv?.owner_user_id === userId) {
+                void supabase
+                  .from('chat_messages')
+                  .update({ read_by_owner: true })
+                  .eq('id', incoming.id)
+                void supabase
+                  .from('chat_conversations')
+                  .update({ unread_by_owner: 0 })
+                  .eq('id', incoming.conversation_id)
+              }
             }
+          } else if (!isLoadingConvsRef.current) {
+            void loadConversations()
           }
-
-          void loadConversations()
         }
       )
       .on(
@@ -594,8 +658,39 @@ export default function OwnerChatConsoleModal({
           table: 'chat_conversations',
           filter: `owner_user_id=eq.${userId}`,
         },
-        () => {
-          void loadConversations()
+        (payload) => {
+          const updated = payload.new as Partial<OwnerChatConversationSummary> & {
+            id?: string
+          }
+          if (!updated?.id) return
+
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === updated.id
+                ? {
+                    ...c,
+                    last_message_preview:
+                      updated.last_message_preview !== undefined
+                        ? updated.last_message_preview
+                        : c.last_message_preview,
+                    last_message_at:
+                      updated.last_message_at !== undefined
+                        ? updated.last_message_at
+                        : c.last_message_at,
+                    unread_by_owner:
+                      updated.unread_by_owner !== undefined
+                        ? updated.unread_by_owner
+                        : c.unread_by_owner,
+                    archived_at:
+                      updated.archived_at !== undefined
+                        ? updated.archived_at
+                        : c.archived_at,
+                    status:
+                      updated.status !== undefined ? updated.status : c.status,
+                  }
+                : c
+            )
+          )
         }
       )
       .subscribe()
@@ -878,22 +973,33 @@ export default function OwnerChatConsoleModal({
         return
       }
 
+      let createdMsg: OwnerChatMessage | null = null
       if (data?.message) {
-        const created = data.message as OwnerChatMessage
+        createdMsg = data.message as OwnerChatMessage
         setMessages((prev) =>
-          prev.some((m) => m.id === created.id) ? prev : [...prev, created]
+          prev.some((m) => m.id === createdMsg!.id) ? prev : [...prev, createdMsg!]
         )
       }
 
       setReplyText('')
-      if (isSendingAsOwner) {
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === selectedConvId ? { ...c, unread_by_owner: 0 } : c
-          )
+      const nextPreview = createdMsg
+        ? (createdMsg.translated_text || createdMsg.original_text || cleanText).slice(0, 140)
+        : cleanText.slice(0, 140)
+      const nextTimestamp = createdMsg?.created_at || new Date().toISOString()
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === selectedConvId
+            ? {
+                ...c,
+                last_message_preview: nextPreview,
+                last_message_at: nextTimestamp,
+                unread_by_owner: isSendingAsOwner ? 0 : c.unread_by_owner,
+              }
+            : c
         )
-      }
-      await loadConversations()
+      )
+      
     } catch {
       setFeedback(
         lang === 'es'
