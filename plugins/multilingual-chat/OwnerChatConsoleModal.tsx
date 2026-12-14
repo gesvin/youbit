@@ -581,7 +581,6 @@ export default function OwnerChatConsoleModal({
           event: 'INSERT',
           schema: 'public',
           table: 'chat_messages',
-          ...(selectedConvId ? { filter: `conversation_id=eq.${selectedConvId}` } : {}),
         },
         (payload) => {
           const incoming = payload.new as OwnerChatMessage
@@ -789,10 +788,28 @@ export default function OwnerChatConsoleModal({
   )
 
   const handleSelectConversation = (convId: string) => {
+    const targetConv = conversationsRef.current.find((c) => c.id === convId)
+    const isCurrentOwner = targetConv?.owner_user_id === userId
+    const hadUnread =
+      Boolean(isCurrentOwner) && Math.max(0, Number(targetConv?.unread_by_owner ?? 0)) > 0
+
     setSelectedConvId(convId)
     setMobileShowThread(true)
     setFeedback(null)
     setInviteFeedback(null)
+
+    if (hadUnread) {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, unread_by_owner: 0 } : c))
+      )
+      void supabase
+        .from('chat_conversations')
+        .update({ unread_by_owner: 0 })
+        .eq('id', convId)
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('youbit:activity-sync'))
+      }
+    }
   }
 
   const inviteButtonState: InviteButtonState = useMemo(() => {

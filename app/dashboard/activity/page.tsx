@@ -456,12 +456,23 @@ export default function ActivityPage() {
 
       .subscribe()
 
+    const handleLocalActivitySync = () => {
+      void loadPendingActivity(userId, { silent: true })
+    }
+
     const feedChannel = supabase
       .channel(`owner-activity-feed-${userId}`)
       .on('broadcast', { event: 'new_owner_activity' }, syncFromIncoming)
       .subscribe()
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('youbit:activity-sync', handleLocalActivitySync)
+    }
+
     return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('youbit:activity-sync', handleLocalActivitySync)
+      }
       void supabase.removeChannel(channel)
       void supabase.removeChannel(feedChannel)
     }
