@@ -75,6 +75,8 @@ interface OwnerChatConsoleModalProps {
   userId: string
   lang: 'es' | 'en'
   initialConversationId?: string | null
+  initialCounterpartUserId?: string | null
+  initialCounterpartName?: string | null
   mode?: 'all' | 'pending'
 }
 
@@ -196,6 +198,8 @@ export default function OwnerChatConsoleModal({
   userId,
   lang,
   initialConversationId = null,
+  initialCounterpartUserId = null,
+  initialCounterpartName = null,
   mode = 'all',
 }: OwnerChatConsoleModalProps) {
   const supabase = useMemo(() => createClient(), [])
@@ -211,8 +215,17 @@ export default function OwnerChatConsoleModal({
 
   const [loadingConvs, setLoadingConvs] = useState(false)
   const isLoadingConvsRef = useRef(false)
+  const pendingReloadRef = useRef(false)
+  const draftConvId = useMemo(
+    () =>
+      !initialConversationId && initialCounterpartUserId
+        ? `draft:${initialCounterpartUserId}`
+        : null,
+    [initialConversationId, initialCounterpartUserId]
+  )
+
   const [selectedConvId, setSelectedConvId] = useState<string | null>(
-    initialConversationId
+    initialConversationId ?? draftConvId
   )
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(
     Boolean(initialConversationId)
@@ -253,17 +266,18 @@ export default function OwnerChatConsoleModal({
   useEffect(() => {
     if (!isOpen) return
     let active = true
+    const targetInitialId = initialConversationId ?? draftConvId
     void Promise.resolve().then(() => {
       if (!active) return
-      setSelectedConvId(initialConversationId)
-      setMobileShowThread(Boolean(initialConversationId))
+      setSelectedConvId(targetInitialId)
+      setMobileShowThread(Boolean(targetInitialId))
       setFeedback(null)
       setInviteFeedback(null)
     })
     return () => {
       active = false
     }
-  }, [isOpen, initialConversationId])
+  }, [isOpen, initialConversationId, draftConvId])
 
   const loadConversations = useCallback(async () => {
     if (!userId || isLoadingConvsRef.current) return
@@ -419,21 +433,69 @@ export default function OwnerChatConsoleModal({
         }
       })
 
-      setConversations(enrichedList)
+      let finalList = enrichedList
+      if (draftConvId && initialCounterpartUserId) {
+        const alreadyExists = enrichedList.some(
+          (c) =>
+            c.owner_user_id === initialCounterpartUserId ||
+            c.visitor_user_id === initialCounterpartUserId
+        )
+        if (!alreadyExists) {
+          const counterpartProf = profilesMap.get(initialCounterpartUserId)
+          const draftName =
+            initialCounterpartName ||
+            counterpartProf?.full_name ||
+            counterpartProf?.username ||
+            (lang === 'es' ? 'Contacto' : 'Contact')
+          const draftItem: OwnerChatConversationSummary = {
+            id: draftConvId,
+            owner_user_id: initialCounterpartUserId,
+            visitor_user_id: userId,
+            viewer_role: 'visitor',
+            counterpart_user_id: initialCounterpartUserId,
+            counterpart_name: draftName,
+            counterpart_language: 'nl',
+            my_language: lang,
+            visitor_name: draftName,
+            visitor_language: lang,
+            owner_language: 'nl',
+            last_message_preview:
+              lang === 'es'
+                ? 'Nueva conversación desde Agenda'
+                : 'New conversation from Contacts',
+            last_message_at: new Date().toISOString(),
+            unread_by_owner: 0,
+            status: 'open',
+            visitor_avatar_url: counterpartProf?.avatar_url ?? null,
+            visitor_username: counterpartProf?.username ?? null,
+            visitor_relation: 'in_agenda',
+          }
+          finalList = [draftItem, ...enrichedList]
+        }
+      }
+
+      setConversations(finalList)
       setSelectedConvId((prev) => {
-        if (prev && enrichedList.some((c) => c.id === prev)) return prev
+        if (prev && finalList.some((c) => c.id === prev)) return prev
         if (
           initialConversationId &&
-          enrichedList.some((c) => c.id === initialConversationId)
+          finalList.some((c) => c.id === initialConversationId)
         ) {
           return initialConversationId
         }
-        return enrichedList[0]?.id ?? null
+        if (draftConvId && finalList.some((c) => c.id === draftConvId)) {
+          return draftConvId
+        }
+        return finalList[0]?.id ?? null
       })
     }
     } finally {
       isLoadingConvsRef.current = false
       setLoadingConvs(false)
+      if (pendingReloadRef.current) {
+        pendingReloadRef.current = false
+        void loadConversations()
+      }
     }
   }, [userId, supabase, initialConversationId, lang])
 
@@ -449,7 +511,7 @@ export default function OwnerChatConsoleModal({
   }, [isOpen, userId, loadConversations])
 
   useEffect(() => {
-    if (!isOpen || !selectedConvId) {
+    if (!isOpen || !selectedConvId || selectedConvId.startsWith('draft:')) {
       let cancelled = false
       void Promise.resolve().then(() => {
         if (!cancelled) {
@@ -504,13 +566,20 @@ export default function OwnerChatConsoleModal({
         }
 
         if (isCurrentOwner) {
+          let clearedUnread = false
           setConversations((prev) => {
             const current = prev.find((c) => c.id === convId)
-            if (!current || (current.unread_by_owner ?? 0) === 0) return prev
+            if (!current || Math.max(0, Number(current.unread_by_owner ?? 0)) === 0) {
+              return prev
+            }
+            clearedUnread = true
             return prev.map((c) =>
               c.id === convId ? { ...c, unread_by_owner: 0 } : c
             )
           })
+          if (clearedUnread && typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('youbit:activity-sync'))
+          }
         }
       })
       .finally(() => {
@@ -590,6 +659,11 @@ export default function OwnerChatConsoleModal({
             (c) => c.id === incoming.conversation_id
           )
           if (!knownConv && incoming.conversation_id !== selectedConvId) {
+            if (isLoadingConvsRef.current) {
+              pendingReloadRef.current = true
+            } else {
+              void loadConversations()
+            }
             return
           }
 
@@ -655,16 +729,33 @@ export default function OwnerChatConsoleModal({
           event: 'UPDATE',
           schema: 'public',
           table: 'chat_conversations',
-          filter: `owner_user_id=eq.${userId}`,
         },
         (payload) => {
           const updated = payload.new as Partial<OwnerChatConversationSummary> & {
             id?: string
+            owner_user_id?: string | null
+            visitor_user_id?: string | null
           }
           if (!updated?.id) return
+          const matchesExisting = conversationsRef.current.some(
+            (c) => c.id === updated.id
+          )
+          const matchesUser =
+            updated.owner_user_id === userId ||
+            updated.visitor_user_id === userId
+          if (!matchesExisting && !matchesUser) return
 
-          setConversations((prev) =>
-            prev.map((c) =>
+          setConversations((prev) => {
+            const exists = prev.some((c) => c.id === updated.id)
+            if (!exists) {
+              if (isLoadingConvsRef.current) {
+                pendingReloadRef.current = true
+              } else {
+                void loadConversations()
+              }
+              return prev
+            }
+            return prev.map((c) =>
               c.id === updated.id
                 ? {
                     ...c,
@@ -689,7 +780,33 @@ export default function OwnerChatConsoleModal({
                   }
                 : c
             )
-          )
+          })
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_conversations',
+        },
+        (payload) => {
+          const inserted = payload.new as Partial<OwnerChatConversationSummary> & {
+            id?: string
+            owner_user_id?: string | null
+            visitor_user_id?: string | null
+          }
+          if (
+            inserted?.owner_user_id !== userId &&
+            inserted?.visitor_user_id !== userId
+          ) {
+            return
+          }
+          if (isLoadingConvsRef.current) {
+            pendingReloadRef.current = true
+          } else {
+            void loadConversations()
+          }
         }
       )
       .subscribe()
@@ -806,6 +923,7 @@ export default function OwnerChatConsoleModal({
         .from('chat_conversations')
         .update({ unread_by_owner: 0 })
         .eq('id', convId)
+        .eq('owner_user_id', userId)
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('youbit:activity-sync'))
       }
@@ -956,18 +1074,20 @@ export default function OwnerChatConsoleModal({
     lastOwnerTypingSentRef.current = 0
     emitOwnerTyping(false)
 
+    const isDraftConv = selectedConvId.startsWith('draft:')
+
     try {
       const payload = isSendingAsOwner
         ? {
             ownerUserId: userId,
-            conversationId: selectedConvId,
+            ...(isDraftConv ? {} : { conversationId: selectedConvId }),
             senderType: 'owner' as const,
             text: cleanText,
           }
         : {
             ownerUserId: selectedConversation.owner_user_id,
             visitorUserId: userId,
-            conversationId: selectedConvId,
+            ...(isDraftConv ? {} : { conversationId: selectedConvId }),
             senderType: 'visitor' as const,
             text: cleanText,
           }
@@ -990,12 +1110,24 @@ export default function OwnerChatConsoleModal({
         return
       }
 
+      const resolvedConvId: string =
+        typeof data?.conversationId === 'string' && data.conversationId
+          ? data.conversationId
+          : selectedConvId
+
       let createdMsg: OwnerChatMessage | null = null
       if (data?.message) {
-        createdMsg = data.message as OwnerChatMessage
+        createdMsg = {
+          ...(data.message as OwnerChatMessage),
+          conversation_id: resolvedConvId,
+        }
         setMessages((prev) =>
           prev.some((m) => m.id === createdMsg!.id) ? prev : [...prev, createdMsg!]
         )
+      }
+
+      if (resolvedConvId !== selectedConvId) {
+        setSelectedConvId(resolvedConvId)
       }
 
       setReplyText('')
@@ -1006,9 +1138,10 @@ export default function OwnerChatConsoleModal({
 
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === selectedConvId
+          c.id === selectedConvId || c.id === resolvedConvId
             ? {
                 ...c,
+                id: resolvedConvId,
                 last_message_preview: nextPreview,
                 last_message_at: nextTimestamp,
                 unread_by_owner: isSendingAsOwner ? 0 : c.unread_by_owner,
@@ -1016,6 +1149,12 @@ export default function OwnerChatConsoleModal({
             : c
         )
       )
+      if (resolvedConvId !== selectedConvId) {
+        void loadConversations()
+      }
+      if (!isSendingAsOwner && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('youbit:activity-sync'))
+      }
       
     } catch {
       setFeedback(

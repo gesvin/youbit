@@ -187,7 +187,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Solicitud rechazada.' }, { status: 400 })
     }
 
-    const senderType: 'visitor' | 'owner' =
+    let senderType: 'visitor' | 'owner' =
       body.senderType === 'owner' ? 'owner' : 'visitor'
     const rawText = typeof body.text === 'string' ? body.text.trim() : ''
 
@@ -365,6 +365,27 @@ export async function POST(req: NextRequest) {
         .limit(1)
         .maybeSingle()
       conversation = existingByVisitor
+    }
+
+    if (
+      !conversation &&
+      authenticatedUserId &&
+      ownerUserId !== authenticatedUserId
+    ) {
+      const { data: existingReverseConv } = await supabase
+        .from('chat_conversations')
+        .select('*')
+        .eq('owner_user_id', authenticatedUserId)
+        .eq('visitor_user_id', ownerUserId)
+        .neq('status', 'blocked')
+        .order('last_message_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (existingReverseConv) {
+        conversation = existingReverseConv
+        senderType = 'owner'
+      }
     }
 
     if (

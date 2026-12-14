@@ -457,6 +457,9 @@ export default function ActivityPage() {
       .subscribe()
 
     const handleLocalActivitySync = () => {
+      if (activeConvId) {
+        setPendingChats((prev) => prev.filter((c) => c.id !== activeConvId))
+      }
       void loadPendingActivity(userId, { silent: true })
     }
 
@@ -476,7 +479,7 @@ export default function ActivityPage() {
       void supabase.removeChannel(channel)
       void supabase.removeChannel(feedChannel)
     }
-  }, [userId, supabase, loadPendingActivity])
+  }, [userId, activeConvId, supabase, loadPendingActivity])
 
   const t = translations[lang] as typeof translations.es & {
     bridgeDefaultContextNote?: string
@@ -487,6 +490,7 @@ export default function ActivityPage() {
   const chatT = getChatTranslations(lang)
 
   const handleOpenPendingChat = (convId: string) => {
+    setPendingChats((prev) => prev.filter((c) => c.id !== convId))
     setActiveConvId(convId)
     setIsConsoleOpen(true)
   }

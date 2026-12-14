@@ -10,6 +10,7 @@ import {
   Save,
   ExternalLink,
   GitBranch,
+  MessageSquare,
   Clock,
   Bell,
   Tag,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { translations, getInitialLanguage } from '@/lib/i18n'
+import OwnerChatConsoleModal from '@/plugins/multilingual-chat/OwnerChatConsoleModal'
 
 interface ContactProfile {
   id: string
@@ -63,6 +65,16 @@ export default function ContactsPage() {
   const [savingId, setSavingId] = useState<string | null>(null)
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [activeChatConvId, setActiveChatConvId] = useState<string | null>(null)
+  const [activeChatContact, setActiveChatContact] = useState<{
+    id: string
+    name: string
+  } | null>(null)
+  const [isChatConsoleOpen, setIsChatConsoleOpen] = useState(false)
+  const [openingChatContactId, setOpeningChatContactId] = useState<string | null>(null)
+  const [chatAvailabilityByContactId, setChatAvailabilityByContactId] = useState<
+    Record<string, 'unknown' | 'enabled' | 'disabled'>
+  >({})
 
   useEffect(() => {
     setLang(getInitialLanguage())
@@ -242,6 +254,84 @@ export default function ContactsPage() {
     void loadAgendaData(userId, { silent: true })
   }
 
+  const checkContactChatPlugin = useCallback(
+    async (targetContactId: string): Promise<boolean> => {
+      if (!targetContactId) return false
+
+      const { data, error } = await supabase
+        .from('user_plugins')
+        .select('status, config')
+        .eq('user_id', targetContactId)
+        .eq('plugin_id', 'multilingual_chat')
+        .maybeSingle()
+
+      if (error || !data) {
+        setChatAvailabilityByContactId((prev) => ({
+          ...prev,
+          [targetContactId]: 'disabled',
+        }))
+        return false
+      }
+
+      const cfg =
+        data.config && typeof data.config === 'object'
+          ? (data.config as Record<string, unknown>)
+          : {}
+      const isActive = data.status === 'active' && cfg.visibility !== 'paused'
+
+      setChatAvailabilityByContactId((prev) => ({
+        ...prev,
+        [targetContactId]: isActive ? 'enabled' : 'disabled',
+      }))
+
+      return isActive
+    },
+    [supabase]
+  )
+
+  const handleOpenContactChat = async (item: AgendaContactItem) => {
+    if (!userId || openingChatContactId) return
+    setOpeningChatContactId(item.contactId)
+    setFeedback(null)
+
+    try {
+      const isPluginEnabled = await checkContactChatPlugin(item.contactId)
+      if (!isPluginEnabled) {
+        setFeedback({ type: 'error', text: t.contactsChatDisabledFeedback })
+        return
+      }
+
+      const { data: existingConvs, error: convErr } = await supabase
+        .from('chat_conversations')
+        .select('id, status, last_message_at')
+        .or(
+          `and(owner_user_id.eq.${userId},visitor_user_id.eq.${item.contactId}),and(owner_user_id.eq.${item.contactId},visitor_user_id.eq.${userId})`
+        )
+        .neq('status', 'blocked')
+        .order('last_message_at', { ascending: false })
+        .limit(1)
+
+      if (convErr) {
+        setFeedback({ type: 'error', text: t.contactsChatErrorFeedback })
+        return
+      }
+
+      const existingConvId =
+        Array.isArray(existingConvs) && existingConvs[0]?.id
+          ? String(existingConvs[0].id)
+          : null
+      const contactLabel =
+        item.profile.full_name ||
+        (item.profile.username ? `@${item.profile.username}` : 'Contacto')
+
+      setActiveChatConvId(existingConvId)
+      setActiveChatContact({ id: item.contactId, name: contactLabel })
+      setIsChatConsoleOpen(true)
+    } finally {
+      setOpeningChatContactId(null)
+    }
+  }
+
   const handleRejectRequest = async (requestId: string) => {
     if (!userId || processingRequestId) return
     setProcessingRequestId(requestId)
@@ -417,7 +507,7 @@ export default function ContactsPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                           {item.profile.username && (
                             <Link
                               href={`/u/${item.profile.username}`}
@@ -427,6 +517,24 @@ export default function ContactsPage() {
                               <ExternalLink className="w-3 h-3" />
                             </Link>
                           )}
+                          <button
+                            type="button"
+                            disabled={
+                              openingChatContactId === item.contactId ||
+                              chatAvailabilityByContactId[item.contactId] === 'disabled'
+                            }
+                            onClick={() => void handleOpenContactChat(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 disabled:opacity-50 text-blue-300 text-xs font-medium border border-blue-500/30 transition-colors cursor-pointer"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                            <span>
+                              {openingChatContactId === item.contactId
+                                ? t.contactsChatOpeningButton
+                                : chatAvailabilityByContactId[item.contactId] === 'disabled'
+                                  ? t.contactsChatInactiveButton
+                                  : t.contactsChatButton}
+                            </span>
+                          </button>
                           <Link
                             href="/dashboard/bridges"
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-300 text-xs font-medium transition-colors"
@@ -602,6 +710,23 @@ export default function ContactsPage() {
           </section>
         )}
       </div>
+
+      {userId && (
+        <OwnerChatConsoleModal
+          isOpen={isChatConsoleOpen}
+          onClose={() => {
+            setIsChatConsoleOpen(false)
+            setActiveChatConvId(null)
+            setActiveChatContact(null)
+          }}
+          userId={userId}
+          lang={lang}
+          initialConversationId={activeChatConvId}
+          initialCounterpartUserId={activeChatContact?.id ?? null}
+          initialCounterpartName={activeChatContact?.name ?? null}
+          mode="all"
+        />
+      )}
     </main>
   )
 }
