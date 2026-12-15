@@ -398,7 +398,10 @@ export default function ContactsPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'contacts'}
-            onClick={() => setActiveTab('contacts')}
+            onClick={() => {
+              setActiveTab('contacts')
+              setFeedback(null)
+            }}
             className={`py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'contacts'
                 ? 'bg-blue-600 text-white'
@@ -412,7 +415,10 @@ export default function ContactsPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === 'pending'}
-            onClick={() => setActiveTab('pending')}
+            onClick={() => {
+              setActiveTab('pending')
+              setFeedback(null)
+            }}
             className={`py-2 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'pending'
                 ? 'bg-blue-600 text-white'
@@ -446,7 +452,10 @@ export default function ContactsPage() {
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  if (feedback?.type === 'error') setFeedback(null)
+                }}
                 placeholder={t.contactsSearchPlaceholder}
                 aria-label={t.contactsSearchPlaceholder}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#1E293B] border border-slate-800 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"

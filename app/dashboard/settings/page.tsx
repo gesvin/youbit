@@ -18,6 +18,14 @@ export default function SettingsPage() {
 
   const t = translations[lang]
 
+  const handleToggleLanguage = () => {
+    const nextLang: 'es' | 'en' = lang === 'es' ? 'en' : 'es'
+    setLang(nextLang)
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('youbit_lang', nextLang)
+    }
+  }
+
   const handleSignOut = async () => {
     try {
       setLoadingLogout(true)
@@ -43,7 +51,20 @@ export default function SettingsPage() {
           <div className="space-y-3 text-sm text-slate-300">
             <div className="flex justify-between items-center py-2 border-b border-slate-700">
               <span>{t.languageLabel}</span>
-              <span className="text-blue-400 font-semibold uppercase">{lang} / {lang === 'es' ? 'en' : 'es'}</span>
+              <button
+                type="button"
+                onClick={handleToggleLanguage}
+                aria-label={t.languageSwitchAriaLabel}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold uppercase transition-colors cursor-pointer"
+              >
+                <span className={lang === 'es' ? 'text-blue-400' : 'text-slate-400'}>
+                  ES
+                </span>
+                <span className="text-slate-600">/</span>
+                <span className={lang === 'en' ? 'text-blue-400' : 'text-slate-400'}>
+                  EN
+                </span>
+              </button>
             </div>
             
             <div className="flex justify-between items-center py-2 border-b border-slate-700">

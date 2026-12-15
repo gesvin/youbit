@@ -476,16 +476,16 @@ export default function OwnerChatConsoleModal({
 
       setConversations(finalList)
       setSelectedConvId((prev) => {
-        if (prev && finalList.some((c) => c.id === prev)) return prev
+        if (draftConvId && finalList.some((c) => c.id === draftConvId)) {
+          return draftConvId
+        }
         if (
           initialConversationId &&
           finalList.some((c) => c.id === initialConversationId)
         ) {
           return initialConversationId
         }
-        if (draftConvId && finalList.some((c) => c.id === draftConvId)) {
-          return draftConvId
-        }
+        if (prev && finalList.some((c) => c.id === prev)) return prev
         return finalList[0]?.id ?? null
       })
     }
@@ -497,7 +497,15 @@ export default function OwnerChatConsoleModal({
         void loadConversations()
       }
     }
-  }, [userId, supabase, initialConversationId, lang])
+  }, [
+    userId,
+    supabase,
+    initialConversationId,
+    initialCounterpartUserId,
+    initialCounterpartName,
+    draftConvId,
+    lang,
+  ])
 
   useEffect(() => {
     if (!isOpen || !userId) return
@@ -597,9 +605,13 @@ export default function OwnerChatConsoleModal({
           senderType?: string
           isTyping?: boolean
         }
+        const currentIsOwner =
+          conversationsRef.current.find((c) => c.id === convId)?.owner_user_id ===
+          userId
+        const expectedRemoteSenderType = currentIsOwner ? 'visitor' : 'owner'
         if (
           data?.conversationId !== convId ||
-          data?.senderType !== 'visitor'
+          (data?.senderType && data.senderType !== expectedRemoteSenderType)
         ) {
           return
         }
