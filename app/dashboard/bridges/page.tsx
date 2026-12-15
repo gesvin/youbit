@@ -7,6 +7,7 @@ import Logo from '@/components/Logo'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Search, CheckCircle, Users, Sparkles, Send, BookUser } from 'lucide-react'
+import { translations, getInitialLanguage } from '@/lib/i18n'
 
 interface Contact {
   id: string
@@ -18,9 +19,33 @@ interface Contact {
 
 export default function BridgesPage() {
   const supabase = createClient()
+  const [lang, setLang] = useState<'es' | 'en'>('es')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    setLang(getInitialLanguage())
+
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      setLang(getInitialLanguage())
+    }
+
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
+  }, [])
   
   const [contacts, setContacts] = useState<Contact[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -77,7 +102,7 @@ export default function BridgesPage() {
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      setMessage('Error: Usuario no autenticado.')
+      setMessage(translations[lang].bridgesUnauthenticatedError)
       setSubmitting(false)
       return
     }
@@ -87,13 +112,13 @@ export default function BridgesPage() {
       .from('bridges')
       .insert({
         connector_id: user.id,
-        context_note: contextNote.trim() || '¡Creo que deberían conocerse!'
+        context_note: contextNote.trim() || translations[lang].bridgesDefaultNote
       })
       .select()
       .single()
 
     if (bridgeError || !bridgeData) {
-      setMessage(`Error al crear el puente: ${bridgeError?.message}`)
+      setMessage(`${bridgeError?.message}`)
       setSubmitting(false)
       return
     }
@@ -111,10 +136,10 @@ export default function BridgesPage() {
       .insert(participantsPayload)
 
     if (participantsError) {
-      setMessage(`Error al registrar participantes: ${participantsError.message}`)
+      setMessage(`${participantsError.message}`)
     } else {
       const targetContactIds = [...selectedContactIds]
-      setMessage('¡Puente creado con éxito! Se han enviado las solicitudes de consentimiento.')
+      setMessage(translations[lang].bridgesSuccessMessage)
       setSelectedContactIds([])
       setContextNote('')
 
@@ -171,18 +196,15 @@ export default function BridgesPage() {
         {/* Cabecera */}
         <div className="flex flex-col items-center space-y-2">
           <div className="flex justify-end">
-          <Link
-            href="/dashboard/contacts"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors"
-          >
-            <BookUser className="w-3.5 h-3.5 text-blue-400" />
-            <span>Ver Agenda</span>
+          <Link className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-200 transition-colors" href="/dashboard/contacts">
+            <BookUser className="w-3.5 h-3.5 text-blue-400"/>
+            <span>{translations[lang].bridgesViewAgendaButton}</span>
           </Link>
         </div>
-          <Logo size="sm" variant="light" />
-          <h1 className="text-2xl font-bold text-center">Creador de Puentes</h1>
+          <Logo size="sm" variant="light"/>
+          <h1 className="text-2xl font-bold text-center">{translations[lang].bridgesPageTitle}</h1>
           <p className="text-xs text-slate-400 text-center max-w-md">
-            Conecta contactos de tu agenda de manera descentralizada con consentimiento independiente.
+            {translations[lang].bridgesPageSubtitle}
           </p>
         </div>
 
@@ -192,26 +214,26 @@ export default function BridgesPage() {
           {/* Contador Visual de Selección */}
           <div className="flex items-center justify-between p-3.5 bg-slate-900/80 border border-slate-800 rounded-xl">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-blue-400" />
-              <span className="text-xs font-medium text-slate-200">Contactos seleccionados</span>
+              <Users className="w-4 h-4 text-blue-400"/>
+              <span className="text-xs font-medium text-slate-200">{translations[lang].bridgesSelectedLabel}</span>
             </div>
             <div className={`px-3 py-1 rounded-full text-xs font-bold ${isReadyToBridge ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
-              {selectedContactIds.length} {selectedContactIds.length === 1 ? 'contacto' : 'contactos'} {isReadyToBridge ? '✓ (Mínimo cumplido)' : '(Mínimo 2)'}
+              {selectedContactIds.length} {selectedContactIds.length === 1 ? translations[lang].bridgesContactSingular : translations[lang].bridgesContactPlural} {isReadyToBridge ? translations[lang].bridgesMinMetBadge : translations[lang].bridgesMinRequiredBadge}
             </div>
           </div>
 
           {/* Buscador de Contactos */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              1. Selecciona al menos 2 contactos de tu agenda
+              {translations[lang].bridgesStepOneLabel}
             </label>
             <div className="relative">
-              <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
+              <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500"/>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nombre o usuario..."
+                placeholder={translations[lang].bridgesSearchPlaceholder}
                 className="w-full pl-9 pr-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
               />
             </div>
@@ -220,9 +242,9 @@ export default function BridgesPage() {
           {/* Grid de Tarjetas Seleccionables */}
           <div className="max-h-64 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
             {loading ? (
-              <p className="text-xs text-center text-slate-500 py-6">Cargando agenda local...</p>
+              <p className="text-xs text-center text-slate-500 py-6">{translations[lang].bridgesLoadingAgenda}</p>
             ) : filteredContacts.length === 0 ? (
-              <p className="text-xs text-center text-slate-500 py-6">No se encontraron contactos en tu agenda.</p>
+              <p className="text-xs text-center text-slate-500 py-6">{translations[lang].bridgesEmptyAgenda}</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {filteredContacts.map(contact => {
@@ -242,7 +264,7 @@ export default function BridgesPage() {
                           {contact.avatar_url ? (
                             <Image src={contact.avatar_url} alt={contact.full_name || 'Avatar'} width={40} height={40} className="w-full h-full object-cover" unoptimized />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-500">Sin foto</div>
+                            <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-500">{translations[lang].profileNoPhoto}</div>
                           )}
                         </div>
                         <div className="overflow-hidden">
@@ -264,15 +286,15 @@ export default function BridgesPage() {
           <form onSubmit={handleCreateBridge} className="space-y-4 pt-4 border-t border-slate-800">
             <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                2. Redacta una nota de contexto para el puente
+                <Sparkles className="w-3.5 h-3.5 text-blue-400"/>
+                {translations[lang].bridgesStepTwoLabel}
               </label>
               <textarea
                 value={contextNote}
                 onChange={(e) => setContextNote(e.target.value)}
                 disabled={!isReadyToBridge}
                 rows={3}
-                placeholder={isReadyToBridge ? "Ej. Hola, quiero presentarles porque ambos desarrollan proyectos en Web3..." : "Selecciona al menos 2 contactos para redactar la nota..."}
+                placeholder={isReadyToBridge ? translations[lang].bridgesNotePlaceholderReady : translations[lang].bridgesNotePlaceholderLocked}
                 className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
@@ -283,8 +305,8 @@ export default function BridgesPage() {
               disabled={!isReadyToBridge || submitting}
               className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Send className="w-4 h-4" />
-              {submitting ? 'Creando Puente...' : 'Lanzar Propuesta de Puente'}
+              <Send className="w-4 h-4"/>
+              {submitting ? translations[lang].bridgesSubmittingButton : translations[lang].bridgesSubmitButton}
             </button>
           </form>
 

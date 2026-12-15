@@ -80,6 +80,14 @@ export default function ContactsPage() {
     setLang(getInitialLanguage())
   }, [])
 
+  useEffect(() => {
+    if (!feedback) return
+    const timer = window.setTimeout(() => {
+      setFeedback(null)
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [feedback])
+
   const t = translations[lang]
 
   const loadAgendaData = useCallback(

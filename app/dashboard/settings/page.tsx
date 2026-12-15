@@ -23,6 +23,7 @@ export default function SettingsPage() {
     setLang(nextLang)
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('youbit_lang', nextLang)
+      window.dispatchEvent(new CustomEvent('youbit:lang-change', { detail: nextLang }))
     }
   }
 

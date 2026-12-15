@@ -17,6 +17,25 @@ export default function BottomNav() {
 
   useEffect(() => {
     setLang(getInitialLanguage())
+
+    const syncLang = (event?: Event) => {
+      const customDetail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (customDetail === 'es' || customDetail === 'en') {
+        setLang(customDetail)
+        return
+      }
+      setLang(getInitialLanguage())
+    }
+
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
   }, [])
 
   const fetchPendingCount = useCallback(

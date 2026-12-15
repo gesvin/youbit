@@ -33,6 +33,25 @@ export default function ProfilePage() {
 
   useEffect(() => {
     setLang(getInitialLanguage())
+
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      setLang(getInitialLanguage())
+    }
+
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
   }, [])
   
   useEffect(() => {
@@ -84,7 +103,7 @@ export default function ProfilePage() {
     
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) {
-      setMessage('Error: Usuario no autenticado.')
+      setMessage(translations[lang].profileUnauthenticatedError)
       setLoading(false)
       return
     }
@@ -100,10 +119,10 @@ export default function ProfilePage() {
     const result = await updateProfile(payload)
 
     if (!result.success) {
-      setMessage(`Error al guardar: ${result.error}`)
+      setMessage(`${result.error}`)
     } else {
       setFormData(prev => ({ ...prev, phone_whatsapp: normalizedPhone }))
-      setMessage('Perfil actualizado con éxito!')
+      setMessage(translations[lang].profileSavedMessage)
       router.refresh() // Refresca el dashboard local
     }
     setLoading(false)
@@ -124,7 +143,7 @@ export default function ProfilePage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-start p-4 md:p-6 bg-[#0F172A] text-white pb-24">
       <div className="w-full max-w-4xl space-y-6 pt-4">
-        <h1 className="text-2xl font-bold text-center">Configuración de Perfil</h1>
+        <h1 className="text-2xl font-bold text-center">{translations[lang].profilePageTitle}</h1>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           
@@ -138,7 +157,7 @@ export default function ProfilePage() {
 
             {/* NUEVO: Campo de Nombre de Usuario que faltaba en el formulario */}
             <div>
-              <label className="text-xs text-slate-400">Nombre de usuario (URL pública)</label>
+              <label className="text-xs text-slate-400">{translations[lang].profileUsernameLabel}</label>
               <div className="flex items-center mt-1 bg-slate-900 border border-slate-700 rounded-xl overflow-hidden focus-within:border-blue-500">
                 <span className="pl-3 text-sm text-slate-500">@</span>
                 <input
@@ -146,7 +165,7 @@ export default function ProfilePage() {
                   value={formData.username}
                   onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().trim() })}
                   className="w-full p-2.5 bg-transparent text-sm text-white focus:outline-none"
-                  placeholder="tu-usuario"
+                  placeholder={translations[lang].profileUsernamePlaceholder}
                 />
               </div>
             </div>
@@ -161,7 +180,7 @@ export default function ProfilePage() {
                   className="w-full py-2.5 px-3 bg-slate-900 hover:bg-slate-800 text-blue-400 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/80 shadow-sm transition-all"
                 >
                   <ExternalLink className="w-4 h-4 shrink-0" />
-                  <span>Ver Tarjeta Pública</span>
+                  <span>{translations[lang].profileViewPublicCardButton}</span>
                 </a>
 
                 <button
@@ -176,29 +195,29 @@ export default function ProfilePage() {
             )}
 
             <div>
-                <label className="text-xs text-slate-400">Nombre Completo</label>
+                <label className="text-xs text-slate-400">{translations[lang].profileFullNameLabel}</label>
                 <input 
                     type="text" 
                     value={formData.full_name} 
                     onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
                     className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
-                    placeholder="Ej. Juan Pérez"
+                    placeholder={translations[lang].profileFullNamePlaceholder}
                 />
             </div>
 
             <div>
-                <label className="text-xs text-slate-400">Biografía breve</label>
+                <label className="text-xs text-slate-400">{translations[lang].profileBioLabel}</label>
                 <textarea 
                     value={formData.bio} 
                     onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
                     className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                     rows={2}
-                    placeholder="Cuéntanos a qué te dedicas..."
+                    placeholder={translations[lang].profileBioPlaceholder}
                 />
             </div>
 
             <div>
-                <label className="text-xs text-slate-400">WhatsApp (Formato internacional automático)</label>
+                <label className="text-xs text-slate-400">{translations[lang].profileWhatsappLabel}</label>
                 <input 
                     type="text" 
                     value={formData.phone_whatsapp} 
@@ -210,21 +229,21 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="text-xs text-slate-400">Correo Electrónico Profesional</label>
+              <label className="text-xs text-slate-400">{translations[lang].profileEmailLabel}</label>
               <input 
                 type="email" 
                 value={formData.email} 
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
-                placeholder="tu@correo.com"
+                placeholder={translations[lang].emailPlaceholder}
               />
             </div>
 
             {/* Toggle Moderno: Mostrar/Ocultar WhatsApp en Perfil Público */}
             <div className="flex items-center justify-between p-3.5 bg-slate-900/80 border border-slate-800 rounded-2xl">
               <div className="space-y-0.5">
-                <label className="text-xs font-medium text-slate-200">Mostrar WhatsApp en perfil público</label>
-                <p className="text-[11px] text-slate-400">Permite que te contacten directamente desde tu tarjeta digital.</p>
+                <label className="text-xs font-medium text-slate-200">{translations[lang].profileShowWhatsappTitle}</label>
+                <p className="text-[11px] text-slate-400">{translations[lang].profileShowWhatsappDesc}</p>
               </div>
               <button
                 type="button"
@@ -242,10 +261,10 @@ export default function ProfilePage() {
             </div>
 
             <div className="space-y-3 pt-2 border-t border-slate-800">
-                <label className="text-xs font-semibold text-blue-400 uppercase tracking-wider">Redes y Sitio Web</label>
+                <label className="text-xs font-semibold text-blue-400 uppercase tracking-wider">{translations[lang].profileSocialSectionTitle}</label>
     
                 <div>
-                    <label className="text-xs text-slate-400">Sitio Web / Portfolio</label>
+                    <label className="text-xs text-slate-400">{translations[lang].profileWebsiteLabel}</label>
                     <input 
                         type="url" 
                         value={formData.social_links.website} 
@@ -256,7 +275,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                    <label className="text-xs text-slate-400">LinkedIn URL</label>
+                    <label className="text-xs text-slate-400">{translations[lang].profileLinkedinLabel}</label>
                     <input 
                         type="url" 
                         value={formData.social_links.linkedin} 
@@ -267,7 +286,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                    <label className="text-xs text-slate-400">Instagram URL</label>
+                    <label className="text-xs text-slate-400">{translations[lang].profileInstagramLabel}</label>
                     <input 
                         type="url" 
                         value={formData.social_links.instagram} 
@@ -278,7 +297,7 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                    <label className="text-xs text-slate-400">X (Twitter) URL</label>
+                    <label className="text-xs text-slate-400">{translations[lang].profileTwitterLabel}</label>
                     <input 
                         type="url" 
                         value={formData.social_links.twitter} 
@@ -294,7 +313,7 @@ export default function ProfilePage() {
                 disabled={loading}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xl transition-colors disabled:opacity-50 shadow-md mt-4"
             >
-                {loading ? 'Guardando...' : 'Guardar Cambios'}
+                {loading ? translations[lang].profileSavingButton : translations[lang].profileSaveButton}
             </button>
 
             {message && (
@@ -306,7 +325,7 @@ export default function ProfilePage() {
 
           {/* COLUMNA 2: Vista Previa Interactiva en Tiempo Real */}
           <div className="space-y-3">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider text-center">Vista Previa Interactiva</h2>
+            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider text-center">{translations[lang].profilePreviewTitle}</h2>
             
             <div className="bg-[#1E293B] border border-slate-800 rounded-3xl shadow-2xl p-6 space-y-5 text-center sticky top-6">
               {/* Avatar Previa */}
@@ -315,16 +334,16 @@ export default function ProfilePage() {
                   {formData.avatar_url ? (
                     <Image src={formData.avatar_url} alt="Preview" width={96} height={96} className="w-full h-full object-cover" unoptimized />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">Sin foto</div>
+                    <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">{translations[lang].profileNoPhoto}</div>
                   )}
                 </div>
               </div>
 
               {/* Textos Informativos */}
               <div className="space-y-1">
-                <h3 className="text-xl font-bold text-white">{formData.full_name || (formData.username ? `@${formData.username}` : 'Tu Nombre')}</h3>
-                <p className="text-xs text-blue-400 font-medium">@{formData.username || 'usuario'}</p>
-                <p className="text-xs text-slate-300 px-2 line-clamp-3">{formData.bio || 'Tu biografía aparecerá aquí en tiempo real...'}</p>
+                <h3 className="text-xl font-bold text-white">{formData.full_name || (formData.username ? `@${formData.username}` : translations[lang].profileDefaultName)}</h3>
+                <p className="text-xs text-blue-400 font-medium">@{formData.username || translations[lang].profileDefaultUsername}</p>
+                <p className="text-xs text-slate-300 px-2 line-clamp-3">{formData.bio || translations[lang].profileDefaultBio}</p>
               </div>
 
               {/* Botón WhatsApp Limpio con Privacidad, Enmascaramiento y Mitigación de Escritorio */}
@@ -391,7 +410,7 @@ export default function ProfilePage() {
                   </a>
                 )}
                 {!formData.social_links?.linkedin && !formData.social_links?.instagram && !formData.social_links?.twitter && (
-                  <span className="text-[11px] text-slate-500 italic">Redes no vinculadas</span>
+                  <span className="text-[11px] text-slate-500 italic">{translations[lang].profileNoSocials}</span>
                 )}
               </div>
             </div>
