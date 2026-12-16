@@ -28,7 +28,27 @@ export default function ProfilePage() {
     country_code: 'ES',
     avatar_url: '',
     show_whatsapp: true,
-    social_links: { linkedin: '', instagram: '', twitter: '', website: '' }
+    social_links: {
+      linkedin: '',
+      instagram: '',
+      twitter: '',
+      website: '',
+      show_email: false,
+      show_website: true,
+      show_linkedin: true,
+      show_instagram: true,
+      show_twitter: true,
+    } as {
+      linkedin: string
+      instagram: string
+      twitter: string
+      website: string
+      show_email: boolean
+      show_website: boolean
+      show_linkedin: boolean
+      show_instagram: boolean
+      show_twitter: boolean
+    },
   })
 
   useEffect(() => {
@@ -65,6 +85,15 @@ export default function ProfilePage() {
           .single()
 
         if (data) {
+          const rawLinks =
+            data.social_links && typeof data.social_links === 'object'
+              ? data.social_links
+              : {}
+          const websiteVal = typeof rawLinks.website === 'string' ? rawLinks.website : ''
+          const linkedinVal = typeof rawLinks.linkedin === 'string' ? rawLinks.linkedin : ''
+          const instagramVal = typeof rawLinks.instagram === 'string' ? rawLinks.instagram : ''
+          const twitterVal = typeof rawLinks.twitter === 'string' ? rawLinks.twitter : ''
+
           setFormData({
             username: data.username || '',
             full_name: data.full_name || '',
@@ -74,7 +103,32 @@ export default function ProfilePage() {
             country_code: data.country_code || 'ES',
             avatar_url: data.avatar_url || '',
             show_whatsapp: data.show_whatsapp ?? true,
-            social_links: data.social_links || { linkedin: '', instagram: '', twitter: '', website: '' }
+            social_links: {
+              linkedin: linkedinVal,
+              instagram: instagramVal,
+              twitter: twitterVal,
+              website: websiteVal,
+              show_email:
+                typeof rawLinks.show_email === 'boolean'
+                  ? rawLinks.show_email
+                  : false,
+              show_website:
+                typeof rawLinks.show_website === 'boolean'
+                  ? rawLinks.show_website
+                  : Boolean(websiteVal),
+              show_linkedin:
+                typeof rawLinks.show_linkedin === 'boolean'
+                  ? rawLinks.show_linkedin
+                  : Boolean(linkedinVal),
+              show_instagram:
+                typeof rawLinks.show_instagram === 'boolean'
+                  ? rawLinks.show_instagram
+                  : Boolean(instagramVal),
+              show_twitter:
+                typeof rawLinks.show_twitter === 'boolean'
+                  ? rawLinks.show_twitter
+                  : Boolean(twitterVal),
+            },
           })
         } else {
           setFormData(prev => ({ ...prev, email: user.email || '' }))
@@ -237,6 +291,34 @@ export default function ProfilePage() {
                 className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                 placeholder={translations[lang].emailPlaceholder}
               />
+              <div className="mt-2 flex items-center justify-between p-3 bg-slate-900/80 border border-slate-800 rounded-xl">
+                <span className="text-xs text-slate-300">
+                  {lang === 'es' ? 'Mostrar correo en tarjeta pública' : 'Show email on public card'}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={formData.social_links.show_email}
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      social_links: {
+                        ...formData.social_links,
+                        show_email: !formData.social_links.show_email,
+                      },
+                    })
+                  }
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 cursor-pointer ${
+                    formData.social_links.show_email ? 'bg-blue-600' : 'bg-slate-700'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
+                      formData.social_links.show_email ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             {/* Toggle Moderno: Mostrar/Ocultar WhatsApp en Perfil Público */}
@@ -247,7 +329,9 @@ export default function ProfilePage() {
               </div>
               <button
                 type="button"
-                onClick={() => setFormData({ ...formData, show_whatsapp: !formData.show_whatsapp })} // <-- Corregido con el operador de negación (!)
+                role="switch"
+                aria-checked={formData.show_whatsapp}
+                onClick={() => setFormData({ ...formData, show_whatsapp: !formData.show_whatsapp })}
                 className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out cursor-pointer ${
                   formData.show_whatsapp ? 'bg-blue-600' : 'bg-slate-700'
                 }`}
@@ -263,46 +347,146 @@ export default function ProfilePage() {
             <div className="space-y-3 pt-2 border-t border-slate-800">
                 <label className="text-xs font-semibold text-blue-400 uppercase tracking-wider">{translations[lang].profileSocialSectionTitle}</label>
     
-                <div>
-                    <label className="text-xs text-slate-400">{translations[lang].profileWebsiteLabel}</label>
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-400">{translations[lang].profileWebsiteLabel}</label>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.social_links.show_website}
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            social_links: {
+                              ...formData.social_links,
+                              show_website: !formData.social_links.show_website,
+                            },
+                          })
+                        }
+                        className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                          formData.social_links.show_website ? 'bg-blue-600' : 'bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow-sm transform transition-transform ${
+                            formData.social_links.show_website ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
                     <input 
                         type="url" 
                         value={formData.social_links.website} 
                         onChange={(e) => setFormData({ ...formData, social_links: { ...formData.social_links, website: e.target.value } })}
-                        className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                         placeholder="https://tudominio.com"
                     />
                 </div>
 
-                <div>
-                    <label className="text-xs text-slate-400">{translations[lang].profileLinkedinLabel}</label>
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-400">{translations[lang].profileLinkedinLabel}</label>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.social_links.show_linkedin}
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            social_links: {
+                              ...formData.social_links,
+                              show_linkedin: !formData.social_links.show_linkedin,
+                            },
+                          })
+                        }
+                        className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                          formData.social_links.show_linkedin ? 'bg-blue-600' : 'bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow-sm transform transition-transform ${
+                            formData.social_links.show_linkedin ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
                     <input 
                         type="url" 
                         value={formData.social_links.linkedin} 
                         onChange={(e) => setFormData({ ...formData, social_links: { ...formData.social_links, linkedin: e.target.value } })}
-                        className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                         placeholder="https://linkedin.com/in/tu-usuario"
                     />
                 </div>
 
-                <div>
-                    <label className="text-xs text-slate-400">{translations[lang].profileInstagramLabel}</label>
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-400">{translations[lang].profileInstagramLabel}</label>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.social_links.show_instagram}
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            social_links: {
+                              ...formData.social_links,
+                              show_instagram: !formData.social_links.show_instagram,
+                            },
+                          })
+                        }
+                        className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                          formData.social_links.show_instagram ? 'bg-blue-600' : 'bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow-sm transform transition-transform ${
+                            formData.social_links.show_instagram ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
                     <input 
                         type="url" 
                         value={formData.social_links.instagram} 
                         onChange={(e) => setFormData({ ...formData, social_links: { ...formData.social_links, instagram: e.target.value } })}
-                        className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                         placeholder="https://instagram.com/tu-usuario"
                     />
                 </div>
 
-                <div>
-                    <label className="text-xs text-slate-400">{translations[lang].profileTwitterLabel}</label>
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs text-slate-400">{translations[lang].profileTwitterLabel}</label>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={formData.social_links.show_twitter}
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            social_links: {
+                              ...formData.social_links,
+                              show_twitter: !formData.social_links.show_twitter,
+                            },
+                          })
+                        }
+                        className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                          formData.social_links.show_twitter ? 'bg-blue-600' : 'bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow-sm transform transition-transform ${
+                            formData.social_links.show_twitter ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
                     <input 
                         type="url" 
                         value={formData.social_links.twitter} 
                         onChange={(e) => setFormData({ ...formData, social_links: { ...formData.social_links, twitter: e.target.value } })}
-                        className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                         placeholder="https://x.com/tu-usuario"
                     />
                 </div>

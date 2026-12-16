@@ -12,11 +12,9 @@ import ProfileOfflineSync from '@/components/ProfileOfflineSync'
 import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
+import { Suspense } from 'react'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
-
-// Permitir ruta bloqueante para evitar conflictos con el caché en desarrollo
-export const instant = false
 
 // Cliente Supabase del servidor para SSR con caché deshabilitada para datos en tiempo real
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -26,10 +24,6 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     fetch: (url, options) => fetch(url, { ...options, cache: 'no-store' }),
   },
 })
-
-interface PageProps {
-  params: Promise<{ username: string }>
-}
 
 interface PageProps {
   params: Promise<{ username: string }>
@@ -54,7 +48,7 @@ export async function generateMetadata({ params }: PageProps) {
   }
 }
 
-export default async function PublicProfilePage({ params }: PageProps) {
+async function PublicProfileCardContent({ params }: PageProps) {
   const { username } = await params
 
   // Consultar perfil público basado en el esquema de Supabase
@@ -156,15 +150,51 @@ export default async function PublicProfilePage({ params }: PageProps) {
   const chatAutoTranslate =
     typeof chatConfig.auto_translate === 'boolean' ? chatConfig.auto_translate : true
 
-  // Generador de contenido vCard (.vcf) en formato string para el Blob
+  const socialLinks =
+    profile.social_links && typeof profile.social_links === 'object'
+      ? (profile.social_links as Record<string, unknown>)
+      : {}
+  const websiteUrl =
+    typeof socialLinks.website === 'string' ? socialLinks.website.trim() : ''
+  const linkedinUrl =
+    typeof socialLinks.linkedin === 'string' ? socialLinks.linkedin.trim() : ''
+  const instagramUrl =
+    typeof socialLinks.instagram === 'string' ? socialLinks.instagram.trim() : ''
+  const twitterUrl =
+    typeof socialLinks.twitter === 'string' ? socialLinks.twitter.trim() : ''
+
+  const canShowEmail =
+    Boolean(profile.email) &&
+    (typeof socialLinks.show_email === 'boolean' ? socialLinks.show_email : false)
+  const canShowWebsite =
+    Boolean(websiteUrl) &&
+    (typeof socialLinks.show_website === 'boolean'
+      ? socialLinks.show_website
+      : true)
+  const canShowLinkedin =
+    Boolean(linkedinUrl) &&
+    (typeof socialLinks.show_linkedin === 'boolean'
+      ? socialLinks.show_linkedin
+      : true)
+  const canShowInstagram =
+    Boolean(instagramUrl) &&
+    (typeof socialLinks.show_instagram === 'boolean'
+      ? socialLinks.show_instagram
+      : true)
+  const canShowTwitter =
+    Boolean(twitterUrl) &&
+    (typeof socialLinks.show_twitter === 'boolean'
+      ? socialLinks.show_twitter
+      : true)
+
   const vCardData = `BEGIN:VCARD
 VERSION:3.0
 FN:${profile.full_name || profile.username}
 N:${profile.full_name || ''};;;;
-EMAIL:${profile.email || ''}
-TEL;TYPE=CELL:${profile.phone_whatsapp || ''}
+EMAIL:${canShowEmail ? profile.email || '' : ''}
+TEL;TYPE=CELL:${profile.show_whatsapp ? profile.phone_whatsapp || '' : ''}
 NOTE:${profile.bio || ''}
-URL:${profile.social_links?.website || ''}
+URL:${canShowWebsite ? websiteUrl : ''}
 END:VCARD`
 
   return (
@@ -244,77 +274,102 @@ END:VCARD`
               />
             )}
 
-            {/* Email Profesional */}
-            {profile.email && (
+            {/* Email Profesional (oculto por defecto por privacidad) */}
+            {canShowEmail && profile.email && (
               <a 
                 href={`mailto:${profile.email}`}
+                aria-label={`Enviar correo a ${profile.email}`}
                 className="w-full py-3 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 shadow-sm transition-all"
               >
-                <Mail className="w-4 h-4 text-blue-400 shrink-0" />
+                <Mail className="w-4 h-4 text-blue-400 shrink-0"/>
                 <span className="truncate">{profile.email}</span>
               </a>
             )}
-
-            {/* Sitio Web / Portfolio */}
-            {profile.social_links?.website && (
-              <a 
-                href={profile.social_links.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 shadow-sm transition-all"
-              >
-                <Globe className="w-4 h-4 text-blue-400 shrink-0" />
-                <span className="truncate">{profile.social_links.website}</span>
-                <ExternalLink className="w-3 h-3 text-slate-500 shrink-0 ml-1" />
-              </a>
-            )}
           </div>
+
+          {/* Fila compacta de íconos para Web y Redes Sociales con área táctil accesible (>= 40px) */}
+          {(canShowWebsite || canShowLinkedin || canShowInstagram || canShowTwitter) && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              {canShowWebsite && (
+                <a
+                  href={websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Sitio web (enlace externo)"
+                  aria-label="Visitar sitio web en una nueva pestaña"
+                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <Globe className="w-4 h-4 shrink-0"/>
+                  <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
+                </a>
+              )}
+              {canShowLinkedin && (
+                <a
+                  href={linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="LinkedIn (enlace externo)"
+                  aria-label="Abrir perfil de LinkedIn en una nueva pestaña"
+                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <span className="text-xs font-bold leading-none">in</span>
+                  <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
+                </a>
+              )}
+              {canShowInstagram && (
+                <a
+                  href={instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Instagram (enlace externo)"
+                  aria-label="Abrir perfil de Instagram en una nueva pestaña"
+                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <span className="text-xs font-semibold leading-none">IG</span>
+                  <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
+                </a>
+              )}
+              {canShowTwitter && (
+                <a
+                  href={twitterUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="X (enlace externo)"
+                  aria-label="Abrir perfil de X en una nueva pestaña"
+                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                >
+                  <span className="text-xs font-bold leading-none">𝕏</span>
+                  <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
+                </a>
+              )}
+            </div>
+          )}
 
           <ConnectRequestButton
+            source="profile_link"
             targetUserId={profile.id}
             targetUsername={profile.username}
-            source="profile_link"
           />
 
-          {/* Redes Sociales Individuales */}
-          <div className="flex flex-wrap justify-center gap-2 pt-3 border-t border-slate-800/80">
-            {profile.social_links?.linkedin && (
-              <a href={profile.social_links.linkedin} target="_blank" rel="noopener noreferrer" className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-blue-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors">
-                LinkedIn
-              </a>
-            )}
-            {profile.social_links?.instagram && (
-              <a href={profile.social_links.instagram} target="_blank" rel="noopener noreferrer" className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-pink-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors">
-                Instagram
-              </a>
-            )}
-            {profile.social_links?.twitter && (
-              <a href={profile.social_links.twitter} target="_blank" rel="noopener noreferrer" className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-sky-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors">
-                X (Twitter)
-              </a>
-            )}
-          </div>
-
-          {/* Botón de Descarga vCard nativo (Client interaction handleado inline o mediante componente o enlace data URI) */}
-          <div className="pt-2">
+          {/* Botón de Descarga vCard nativo */}
+          <div className="pt-1">
             <a
               href={`data:text/vcard;charset=utf-8,${encodeURIComponent(vCardData)}`}
               download={`${profile.username || 'contacto'}.vcf`}
               className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-4 h-4"/>
               <span>Guardar Contacto (.vcf)</span>
             </a>
           </div>
 
-          {/* CTA de Conversión Comercial: Crea tu Propia Tarjeta */}
-          <div className="pt-4 border-t border-slate-800/80 text-center space-y-2">
-            <p className="text-[11px] text-slate-400 font-medium">¿Quieres tu propia tarjeta digital?</p>
+          {/* CTA único de Conversión Comercial: Crea tu Propia Tarjeta */}
+          <div className="pt-4 border-t border-slate-800/80 text-center">
             <a
               href="/login"
               className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5"/>
               <span>Crea tu Tarjeta Gratis</span>
             </a>
           </div>
@@ -323,12 +378,10 @@ END:VCARD`
 
       </div>
 
-      {/* Sello de Marca Inferior: Powered by Youbit */}
+      {/* Sello de Marca Inferior temporal hacia /login */}
       <footer className="w-full text-center py-6 mt-4">
         <a 
-          href="https://youbit.app" 
-          target="_blank" 
-          rel="noopener noreferrer"
+          href="https://youbit.vercel.app/login" 
           className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-400 font-medium tracking-wide transition-colors"
         >
           <span>Secure Digital Identity — Powered by</span>
@@ -340,5 +393,19 @@ END:VCARD`
       <FloatingOwnerEditButton profileId={profile.id} />
 
     </main>
+  )
+}
+
+export default function PublicProfilePage({ params }: PageProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
+          Cargando perfil...
+        </main>
+      }
+    >
+      <PublicProfileCardContent params={params} />
+    </Suspense>
   )
 }

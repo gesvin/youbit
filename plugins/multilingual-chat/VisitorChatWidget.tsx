@@ -457,6 +457,38 @@ const notifyTyping = (hasText = true) => {
                 </select>
               </div>
 
+              {chatEntryState === 'guest' && (
+                <div className="rounded-xl bg-blue-500/10 border border-blue-500/25 px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <span>
+                    {visitorLang === 'es'
+                      ? 'El número de mensajes para usuarios no registrados es limitado; para chatear con más fluidez crea tu cuenta gratis en menos de un minuto.'
+                      : 'Guest messaging has a message limit; create a free account in under a minute to chat more smoothly.'}
+                  </span>
+                  <a
+                    href="https://youbit.vercel.app/login"
+                    className="text-blue-300 hover:text-blue-200 font-semibold underline underline-offset-2 shrink-0"
+                  >
+                    {visitorLang === 'es' ? 'Crear cuenta gratis' : 'Create free account'}
+                  </a>
+                </div>
+              )}
+
+              {chatEntryState === 'authenticated_not_in_agenda' && (
+                <div className="rounded-xl bg-slate-800/70 border border-slate-700/70 px-3 py-1.5 text-[11px] text-slate-300 shrink-0">
+                  {visitorLang === 'es'
+                    ? 'Chateando con tu cuenta registrada (aún no conectado en tu Agenda).'
+                    : 'Chatting with your registered account (not yet connected in your Contacts).'}
+                </div>
+              )}
+
+              {chatEntryState === 'contact_in_agenda' && (
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 text-[11px] text-emerald-200 shrink-0">
+                  {visitorLang === 'es'
+                    ? 'Conversación directa con un contacto de tu Agenda.'
+                    : 'Direct conversation with a contact in your Agenda.'}
+                </div>
+              )}
+
               {!isAuthenticatedViewer && !conversationId && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
                   <input
