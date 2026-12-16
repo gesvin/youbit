@@ -159,12 +159,7 @@ export default function ConnectRequestButton({
   }
 
   if (state === 'connected') {
-    return (
-      <div className="w-full py-2.5 px-4 bg-emerald-500/10 text-emerald-300 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-emerald-500/30">
-        <Check className="w-4 h-4 shrink-0" />
-        <span>En tu agenda de contactos</span>
-      </div>
-    )
+    return null
   }
 
   if (state === 'pending_sent') {

@@ -221,30 +221,39 @@ END:VCARD`
             <PublicQRModal username={profile.username} fullName={profile.full_name} />
           </div>
 
-          {/* Avatar en Alta Calidad */}
+          {/* Avatar en Alta Calidad (esquina inferior derecha reservada para badge PRO futuro) */}
           <div className="flex justify-center pt-2">
-            <div className="w-28 h-28 rounded-full overflow-hidden border-2 border-blue-500/80 shadow-lg bg-slate-900 ring-4 ring-blue-500/10">
-              {profile.avatar_url ? (
-                <Image 
-                  src={profile.avatar_url} 
-                  alt={profile.full_name || profile.username} 
-                  width={112} 
-                  height={112} 
-                  className="w-full h-full object-cover" 
-                  unoptimized 
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">Sin foto</div>
-              )}
+            <div className="relative w-28 h-28">
+              <div className="w-28 h-28 rounded-full overflow-hidden border-2 border-blue-500/80 shadow-lg bg-slate-900 ring-4 ring-blue-500/10">
+                {profile.avatar_url ? (
+                  <Image 
+                    src={profile.avatar_url} 
+                    alt={profile.full_name || profile.username} 
+                    width={112} 
+                    height={112} 
+                    className="w-full h-full object-cover" 
+                    unoptimized 
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">Sin foto</div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Información Personal */}
+          {/* Información Personal + micro-etiqueta compacta de Agenda */}
           <div className="space-y-1.5">
             <h1 className="text-2xl font-bold text-white tracking-tight">
               {profile.full_name || `@${profile.username}`}
             </h1>
-            <p className="text-xs font-medium text-blue-400">@{profile.username}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <p className="text-xs font-medium text-blue-400">@{profile.username}</p>
+              {currentViewer?.isInAgenda && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  En tu agenda
+                </span>
+              )}
+            </div>
             {profile.bio && (
               <p className="text-xs text-slate-300 px-2 leading-relaxed pt-1">
                 {profile.bio}

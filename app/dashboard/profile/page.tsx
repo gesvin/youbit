@@ -548,8 +548,8 @@ export default function ProfilePage() {
                 )
               })()}
 
-              {/* Email en Vista Previa */}
-              {formData.email && (
+              {/* Email en Vista Previa respetando visibilidad */}
+              {formData.email && formData.social_links.show_email && (
                 <div>
                   <a 
                     href={`mailto:${formData.email}`} 
@@ -561,41 +561,66 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              {/* Enlace Web / Portfolio Clickeable */}
-              {formData.social_links?.website && (
-                <div>
-                  <a 
-                    href={formData.social_links.website} 
-                    target="_blank" 
+              {/* Íconos compactos de Sitio Web y Redes en Vista Previa */}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3 border-t border-slate-800/80">
+                {formData.social_links?.website?.trim() && formData.social_links.show_website && (
+                  <a
+                    href={formData.social_links.website.trim()}
+                    target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-2.5 px-3 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 transition-colors shadow-sm truncate"
+                    title="Sitio web (enlace externo)"
+                    aria-label="Visitar sitio web en una nueva pestaña"
+                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                   >
-                    <Globe className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span className="truncate">{formData.social_links.website}</span>
-                  </a>
-                </div>
-              )}
-
-              {/* Badges de Redes Sociales Individuales */}
-              <div className="flex flex-wrap justify-center gap-2 pt-3 border-t border-slate-800/80">
-                {formData.social_links?.linkedin && (
-                  <a href={formData.social_links.linkedin} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-blue-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors flex items-center gap-1.5">
-                    LinkedIn
+                    <Globe className="w-4 h-4 shrink-0" />
+                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
                   </a>
                 )}
-                {formData.social_links?.instagram && (
-                  <a href={formData.social_links.instagram} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-pink-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors flex items-center gap-1.5">
-                    Instagram
+                {formData.social_links?.linkedin?.trim() && formData.social_links.show_linkedin && (
+                  <a
+                    href={formData.social_links.linkedin.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="LinkedIn (enlace externo)"
+                    aria-label="Abrir perfil de LinkedIn en una nueva pestaña"
+                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <span className="text-xs font-bold leading-none">in</span>
+                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
                   </a>
                 )}
-                {formData.social_links?.twitter && (
-                  <a href={formData.social_links.twitter} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-xl text-sky-400 text-xs font-medium border border-slate-700/50 shadow-sm transition-colors flex items-center gap-1.5">
-                    X (Twitter)
+                {formData.social_links?.instagram?.trim() && formData.social_links.show_instagram && (
+                  <a
+                    href={formData.social_links.instagram.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Instagram (enlace externo)"
+                    aria-label="Abrir perfil de Instagram en una nueva pestaña"
+                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <span className="text-xs font-semibold leading-none">IG</span>
+                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
                   </a>
                 )}
-                {!formData.social_links?.linkedin && !formData.social_links?.instagram && !formData.social_links?.twitter && (
-                  <span className="text-[11px] text-slate-500 italic">{translations[lang].profileNoSocials}</span>
+                {formData.social_links?.twitter?.trim() && formData.social_links.show_twitter && (
+                  <a
+                    href={formData.social_links.twitter.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="X (enlace externo)"
+                    aria-label="Abrir perfil de X en una nueva pestaña"
+                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  >
+                    <span className="text-xs font-bold leading-none">𝕏</span>
+                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                  </a>
                 )}
+                {!(formData.social_links?.website?.trim() && formData.social_links.show_website) &&
+                  !(formData.social_links?.linkedin?.trim() && formData.social_links.show_linkedin) &&
+                  !(formData.social_links?.instagram?.trim() && formData.social_links.show_instagram) &&
+                  !(formData.social_links?.twitter?.trim() && formData.social_links.show_twitter) && (
+                    <span className="text-[11px] text-slate-500 italic">{translations[lang].profileNoSocials}</span>
+                  )}
               </div>
             </div>
           </div>
