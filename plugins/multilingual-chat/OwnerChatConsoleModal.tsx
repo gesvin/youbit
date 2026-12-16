@@ -594,9 +594,11 @@ export default function OwnerChatConsoleModal({
         if (active) setLoadingMsgs(false)
       })
 
+    let channelSubscribed = false
+
     const channel = supabase
       .channel(`chat-conv-${convId}`, {
-        config: { broadcast: { ack: false } },
+        config: { broadcast: { ack: false, self: false } },
       })
       .on('broadcast', { event: 'typing' }, (payload) => {
         if (!active) return
@@ -605,13 +607,15 @@ export default function OwnerChatConsoleModal({
           senderType?: string
           isTyping?: boolean
         }
-        const currentIsOwner =
-          conversationsRef.current.find((c) => c.id === convId)?.owner_user_id ===
-          userId
+        const convInList = conversationsRef.current.find((c) => c.id === convId)
+        const currentIsOwner = convInList
+          ? convInList.owner_user_id === userId
+          : true
         const expectedRemoteSenderType = currentIsOwner ? 'visitor' : 'owner'
+
         if (
           data?.conversationId !== convId ||
-          (data?.senderType && data.senderType !== expectedRemoteSenderType)
+          data?.senderType !== expectedRemoteSenderType
         ) {
           return
         }
@@ -631,10 +635,17 @@ export default function OwnerChatConsoleModal({
           if (active) setIsVisitorTyping(false)
         }, 2500)
       })
-      .subscribe()
+      .subscribe((status) => {
+        if (!active) return
+        channelSubscribed = status === 'SUBSCRIBED'
+      })
 
-    typingChannel = channel
-    ownerTypingChannelRef.current = channel
+    typingChannel = Object.assign(channel, {
+      get isSubscribed() {
+        return channelSubscribed
+      },
+    })
+    ownerTypingChannelRef.current = typingChannel
 
     return () => {
       active = false
@@ -1030,20 +1041,31 @@ export default function OwnerChatConsoleModal({
   }
 
   const emitOwnerTyping = (isTyping: boolean) => {
-    if (!selectedConvId) return
+    if (!selectedConvId || selectedConvId.startsWith('draft:')) return
+    const activeConv = conversationsRef.current.find(
+      (c) => c.id === selectedConvId
+    )
+    const localSenderType: 'owner' | 'visitor' =
+      activeConv && activeConv.owner_user_id !== userId ? 'visitor' : 'owner'
+
     const payload = {
       conversationId: selectedConvId,
-      senderType: 'owner' as const,
+      senderType: localSenderType,
       isTyping,
       sentAt: Date.now(),
     }
 
-    if (ownerTypingChannelRef.current) {
-      void ownerTypingChannelRef.current.send({
+    const activeChannel = ownerTypingChannelRef.current as
+      | (ReturnType<typeof supabase.channel> & { isSubscribed?: boolean })
+      | null
+
+    if (activeChannel?.isSubscribed) {
+      void activeChannel.send({
         type: 'broadcast',
         event: 'typing',
         payload,
       })
+      return
     }
 
     fetch('/api/chat/typing', {
@@ -1051,7 +1073,7 @@ export default function OwnerChatConsoleModal({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         conversationId: selectedConvId,
-        senderType: 'owner',
+        senderType: localSenderType,
         isTyping,
       }),
     }).catch(() => {})
@@ -1603,33 +1625,51 @@ export default function OwnerChatConsoleModal({
                       {chatT.chatNoMessagesInThread}
                     </p>
                   ) : (
-                    messages.map((msg) => {
-                      const isOwner = msg.sender_type === 'owner'
-                      const primaryText =
-                        !isOwner && msg.was_translated && msg.translated_text
-                          ? msg.translated_text
-                          : msg.original_text
+                    (() => {
+                      const threadIsOwner =
+                        selectedConversation.owner_user_id === userId
+                      const threadCounterpartName =
+                        selectedConversation.counterpart_name ||
+                        selectedConversation.visitor_name ||
+                        (threadIsOwner
+                          ? lang === 'es'
+                            ? 'Visitante'
+                            : 'Visitor'
+                          : chatT.chatCounterpartOwnerFallback)
 
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
-                            isOwner
-                              ? 'ml-auto bg-blue-600/25 border border-blue-500/35 text-slate-100'
-                              : 'mr-auto bg-slate-800/95 border border-slate-700/70 text-slate-200'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-3 text-[10px] text-slate-400">
-                            <span>
-                              {isOwner
-                                ? lang === 'es'
-                                  ? 'Tú'
-                                  : 'You'
-                                : selectedConversation.visitor_name ||
-                                  (lang === 'es' ? 'Visitante' : 'Visitor')}
-                            </span>
+                      return messages.map((msg) => {
+                        const isMine =
+                          (threadIsOwner && msg.sender_type === 'owner') ||
+                          (!threadIsOwner && msg.sender_type === 'visitor')
+                        const showTranslatedPrimary =
+                          !isMine &&
+                          Boolean(msg.was_translated && msg.translated_text)
+                        const primaryText = showTranslatedPrimary
+                          ? msg.translated_text!
+                          : msg.original_text
+                        const primaryLangCode = showTranslatedPrimary
+                          ? msg.translated_lang
+                          : msg.original_lang
+
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5 ${
+                              isMine
+                                ? 'ml-auto bg-blue-600/25 border border-blue-500/35 text-slate-100'
+                                : 'mr-auto bg-slate-800/95 border border-slate-700/70 text-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3 text-[10px] text-slate-400">
+                              <span>
+                                {isMine
+                                  ? lang === 'es'
+                                    ? 'Tú'
+                                    : 'You'
+                                  : threadCounterpartName}
+                              </span>
                             <span className="uppercase">
-                              {isOwner
+                              {isMine
                                 ? `${msg.original_lang || ''} → ${msg.translated_lang || ''}`
                                 : msg.translated_lang || msg.original_lang || ''}
                             </span>
@@ -1637,20 +1677,14 @@ export default function OwnerChatConsoleModal({
 
                           <p
                             dir={
-                              isRtlLanguageCode(
-                                !isOwner && msg.was_translated && msg.translated_text
-                                  ? msg.translated_lang
-                                  : msg.original_lang
-                              )
-                                ? 'rtl'
-                                : 'ltr'
+                              isRtlLanguageCode(primaryLangCode) ? 'rtl' : 'ltr'
                             }
                             className="whitespace-pre-wrap break-words leading-relaxed"
                           >
                             {primaryText}
                           </p>
 
-                          {!isOwner &&
+                          {!isMine &&
                             msg.was_translated &&
                             msg.translated_text && (
                               <p className="text-[11px] text-slate-400 border-t border-slate-700/60 pt-1">
@@ -1659,19 +1693,20 @@ export default function OwnerChatConsoleModal({
                               </p>
                             )}
 
-                          {isOwner &&
-                            msg.was_translated &&
-                            msg.translated_text && (
-                              <p className="text-[11px] text-blue-300/90 border-t border-blue-500/20 pt-1">
-                                {lang === 'es'
-                                  ? `Enviado (${msg.translated_lang})`
-                                  : `Sent (${msg.translated_lang})`}
-                                : {msg.translated_text}
-                              </p>
-                            )}
-                        </div>
-                      )
-                    })
+                          {isMine &&
+                              msg.was_translated &&
+                              msg.translated_text && (
+                                <p className="text-[11px] text-blue-300/90 border-t border-blue-500/20 pt-1">
+                                  {lang === 'es'
+                                    ? `Enviado (${msg.translated_lang})`
+                                    : `Sent (${msg.translated_lang})`}
+                                  : {msg.translated_text}
+                                </p>
+                              )}
+                          </div>
+                        )
+                      })
+                    })()
                   )}
                   <div ref={bottomRef} />
                 </div>

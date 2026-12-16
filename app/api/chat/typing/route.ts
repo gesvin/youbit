@@ -20,29 +20,34 @@ export async function POST(req: NextRequest) {
 
     const supabase = createAdminClient()
     const channel = supabase.channel(`chat-conv-${conversationId}`, {
-      config: { broadcast: { ack: false } },
+      config: { broadcast: { ack: false, self: false } },
     })
 
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => resolve(), 1200)
+    const subscribed = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), 1200)
       channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           clearTimeout(timer)
-          resolve()
+          resolve(true)
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          clearTimeout(timer)
+          resolve(false)
         }
       })
     })
 
-    await channel.send({
-      type: 'broadcast',
-      event: 'typing',
-      payload: {
-        conversationId,
-        senderType,
-        isTyping,
-        sentAt: Date.now(),
-      },
-    })
+    if (subscribed) {
+      await channel.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: {
+          conversationId,
+          senderType,
+          isTyping,
+          sentAt: Date.now(),
+        },
+      })
+    }
 
     await supabase.removeChannel(channel)
 
