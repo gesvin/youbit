@@ -147,15 +147,7 @@ export default function ConnectRequestButton({
   if (state === 'loading' || state === 'self') return null
 
   if (state === 'guest') {
-    return (
-      <a
-        href="/login"
-        className="w-full py-2.5 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/70 transition-all"
-      >
-        <UserPlus className="w-4 h-4 text-blue-400 shrink-0" />
-        <span>Inicia sesión para conectar</span>
-      </a>
-    )
+    return null
   }
 
   if (state === 'connected') {

@@ -372,15 +372,18 @@ END:VCARD`
             </a>
           </div>
 
-          {/* CTA único de Conversión Comercial: Crea tu Propia Tarjeta */}
-          <div className="pt-4 border-t border-slate-800/80 text-center">
+          {/* CTA único de Conversión: Crea tu tarjeta gratis en segundos */}
+          <div className="pt-4 border-t border-slate-800/80 text-center space-y-1.5">
             <a
               href="/login"
-              className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
+              className="w-full min-h-11 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
             >
-              <Sparkles className="w-3.5 h-3.5"/>
-              <span>Crea tu Tarjeta Gratis</span>
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Crea tu tarjeta gratis en segundos</span>
             </a>
+            <p className="text-[11px] text-slate-400">
+              ¿Ya tienes cuenta? Inicia sesión o crea tu identidad digital sin costo.
+            </p>
           </div>
 
         </div>

@@ -4,8 +4,7 @@
 import React, { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import AvatarSelector from '@/components/AvatarSelector'
-import Image from 'next/image'
-import { Globe, MessageCircle, Link, Mail, ExternalLink, ScanLine } from 'lucide-react'
+import { ExternalLink, ScanLine } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { updateProfile } from './actions'
 import QRScannerModal from '@/components/QRScannerModal'
@@ -182,27 +181,14 @@ export default function ProfilePage() {
     setLoading(false)
   }
 
-  // Función para enmascarar y redirigir inteligentemente a WhatsApp
-  const handleWhatsAppClick = (phone: string) => {
-    if (!phone) return
-    const cleanPhone = phone.replace(/\D/g, '')
-    const isDesktop = typeof window !== 'undefined' && !/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-    const whatsappUrl = isDesktop 
-      ? `https://web.whatsapp.com/send?phone=${cleanPhone}` 
-      : `https://wa.me/${cleanPhone}`
-    
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
-  }
-
   return (
-    <main className="flex min-h-screen flex-col items-center justify-start p-4 md:p-6 bg-[#0F172A] text-white pb-24">
-      <div className="w-full max-w-4xl space-y-6 pt-4">
+    <main className="flex min-h-dvh flex-col items-center justify-start p-4 md:p-6 bg-[#0F172A] text-white pb-24 overflow-x-hidden">
+      <div className="w-full max-w-xl space-y-6 pt-4">
         <h1 className="text-2xl font-bold text-center">{translations[lang].profilePageTitle}</h1>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          
-          {/* COLUMNA 1: Formulario (Mantiene max-w adaptado) */}
-          <form onSubmit={handleSave} className="bg-[#1E293B] p-6 rounded-2xl shadow-lg border border-slate-800 space-y-4 h-fit">
+        <div>
+          {/* Formulario principal centrado en ancho cómodo para móvil y escritorio */}
+          <form onSubmit={handleSave} className="bg-[#1E293B] p-4 sm:p-6 rounded-2xl shadow-lg border border-slate-800 space-y-4">
             <AvatarSelector
               currentAvatarUrl={formData.avatar_url}
               username={formData.username}
@@ -291,9 +277,9 @@ export default function ProfilePage() {
                 className="w-full mt-1 p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-blue-500"
                 placeholder={translations[lang].emailPlaceholder}
               />
-              <div className="mt-2 flex items-center justify-between p-3 bg-slate-900/80 border border-slate-800 rounded-xl">
+              <div className="mt-2 flex items-center justify-between gap-3 p-3 bg-slate-900/80 border border-slate-800 rounded-xl">
                 <span className="text-xs text-slate-300">
-                  {lang === 'es' ? 'Mostrar correo en tarjeta pública' : 'Show email on public card'}
+                  {translations[lang].profileShowEmailLabel}
                 </span>
                 <button
                   type="button"
@@ -505,126 +491,7 @@ export default function ProfilePage() {
                     {message}
                 </p>
             )}
-        </form>
-
-          {/* COLUMNA 2: Vista Previa Interactiva en Tiempo Real */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider text-center">{translations[lang].profilePreviewTitle}</h2>
-            
-            <div className="bg-[#1E293B] border border-slate-800 rounded-3xl shadow-2xl p-6 space-y-5 text-center sticky top-6">
-              {/* Avatar Previa */}
-              <div className="flex justify-center">
-                <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-blue-500 shadow-lg bg-slate-900">
-                  {formData.avatar_url ? (
-                    <Image src={formData.avatar_url} alt="Preview" width={96} height={96} className="w-full h-full object-cover" unoptimized />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-slate-500">{translations[lang].profileNoPhoto}</div>
-                  )}
-                </div>
-              </div>
-
-              {/* Textos Informativos */}
-              <div className="space-y-1">
-                <h3 className="text-xl font-bold text-white">{formData.full_name || (formData.username ? `@${formData.username}` : translations[lang].profileDefaultName)}</h3>
-                <p className="text-xs text-blue-400 font-medium">@{formData.username || translations[lang].profileDefaultUsername}</p>
-                <p className="text-xs text-slate-300 px-2 line-clamp-3">{formData.bio || translations[lang].profileDefaultBio}</p>
-              </div>
-
-              {/* Botón WhatsApp Limpio con Privacidad, Enmascaramiento y Mitigación de Escritorio */}
-              {formData.show_whatsapp && formData.phone_whatsapp && (() => {
-                const isDesktop = typeof window !== 'undefined' && !/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-
-                return (
-                  <div className="pt-1">
-                    <button 
-                      type="button"
-                      onClick={() => handleWhatsAppClick(formData.phone_whatsapp)}
-                      className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
-                    >
-                      <MessageCircle className="w-4 h-4" /> 
-                      <span>WhatsApp</span> {isDesktop && <span className="text-[10px] opacity-75">(Web)</span>}
-                    </button>
-                  </div>
-                )
-              })()}
-
-              {/* Email en Vista Previa respetando visibilidad */}
-              {formData.email && formData.social_links.show_email && (
-                <div>
-                  <a 
-                    href={`mailto:${formData.email}`} 
-                    className="w-full py-2.5 px-3 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 transition-colors shadow-sm truncate"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                    <span className="truncate">{formData.email}</span>
-                  </a>
-                </div>
-              )}
-
-              {/* Íconos compactos de Sitio Web y Redes en Vista Previa */}
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-3 border-t border-slate-800/80">
-                {formData.social_links?.website?.trim() && formData.social_links.show_website && (
-                  <a
-                    href={formData.social_links.website.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Sitio web (enlace externo)"
-                    aria-label="Visitar sitio web en una nueva pestaña"
-                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <Globe className="w-4 h-4 shrink-0" />
-                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                  </a>
-                )}
-                {formData.social_links?.linkedin?.trim() && formData.social_links.show_linkedin && (
-                  <a
-                    href={formData.social_links.linkedin.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="LinkedIn (enlace externo)"
-                    aria-label="Abrir perfil de LinkedIn en una nueva pestaña"
-                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span className="text-xs font-bold leading-none">in</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                  </a>
-                )}
-                {formData.social_links?.instagram?.trim() && formData.social_links.show_instagram && (
-                  <a
-                    href={formData.social_links.instagram.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Instagram (enlace externo)"
-                    aria-label="Abrir perfil de Instagram en una nueva pestaña"
-                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span className="text-xs font-semibold leading-none">IG</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                  </a>
-                )}
-                {formData.social_links?.twitter?.trim() && formData.social_links.show_twitter && (
-                  <a
-                    href={formData.social_links.twitter.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="X (enlace externo)"
-                    aria-label="Abrir perfil de X en una nueva pestaña"
-                    className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <span className="text-xs font-bold leading-none">𝕏</span>
-                    <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                  </a>
-                )}
-                {!(formData.social_links?.website?.trim() && formData.social_links.show_website) &&
-                  !(formData.social_links?.linkedin?.trim() && formData.social_links.show_linkedin) &&
-                  !(formData.social_links?.instagram?.trim() && formData.social_links.show_instagram) &&
-                  !(formData.social_links?.twitter?.trim() && formData.social_links.show_twitter) && (
-                    <span className="text-[11px] text-slate-500 italic">{translations[lang].profileNoSocials}</span>
-                  )}
-              </div>
-            </div>
-          </div>
-
+          </form>
         </div>
       </div>
       <QRScannerModal
