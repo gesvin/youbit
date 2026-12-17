@@ -74,24 +74,30 @@ interface PageProps {
   params: Promise<{ username: string }>
 }
 
+function getSafeTranslations(lang: 'es' | 'en') {
+  return translations?.[lang] ?? translations?.en ?? translations?.es
+}
+
 export async function generateMetadata({ params }: PageProps) {
   const { username } = await params
   const lang = await resolveCardLanguage()
-  const t = translations[lang]
+  const t = getSafeTranslations(lang)
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name, bio, avatar_url')
     .ilike('username', username)
     .single()
 
-  if (!profile) return { title: t.publicNotFoundTitle }
+  if (!profile) {
+    return { title: t?.publicNotFoundTitle ?? 'Profile not found | Youbit' }
+  }
 
   const displayName = profile.full_name || username
+  const defaultDesc =
+    t?.publicDefaultMetaDescription ?? 'Digital business card of {name}'
   return {
     title: `${displayName} | Youbit Digital Identity`,
-    description:
-      profile.bio ||
-      t.publicDefaultMetaDescription.replace('{name}', displayName),
+    description: profile.bio || defaultDesc.replace('{name}', displayName),
     openGraph: {
       images: [profile.avatar_url || '']
     }
@@ -101,7 +107,7 @@ export async function generateMetadata({ params }: PageProps) {
 async function PublicProfileCardContent({ params }: PageProps) {
   const { username } = await params
   const lang = await resolveCardLanguage()
-  const t = translations[lang]
+  const t = getSafeTranslations(lang)
 
   // Consultar perfil público basado en el esquema de Supabase
   const { data: profile, error } = await supabase
@@ -287,7 +293,7 @@ END:VCARD`
                     unoptimized 
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">{t.publicNoPhoto}</div>
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">{t?.publicNoPhoto ?? 'No photo'}</div>
                 )}
               </div>
             </div>
@@ -302,7 +308,7 @@ END:VCARD`
               <p className="text-xs font-medium text-blue-400">@{profile.username}</p>
               {currentViewer?.isInAgenda && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  {t.publicInAgendaBadge}
+                  {t?.publicInAgendaBadge ?? 'In your contacts'}
                 </span>
               )}
             </div>
@@ -339,7 +345,7 @@ END:VCARD`
             {canShowEmail && profile.email && (
               <a 
                 href={`mailto:${profile.email}`}
-                aria-label={t.publicEmailAriaLabel.replace('{email}', profile.email)}
+                aria-label={(t?.publicEmailAriaLabel ?? 'Send email to {email}').replace('{email}', profile.email)}
                 className="w-full min-h-11 py-3 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 shadow-sm transition-all"
               >
                 <Mail className="w-4 h-4 text-blue-400 shrink-0"/>
@@ -356,8 +362,8 @@ END:VCARD`
                   href={websiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={t.publicWebsiteTitle}
-                  aria-label={t.publicWebsiteAriaLabel}
+                  title={t?.publicWebsiteTitle ?? 'Website (external link)'}
+                  aria-label={t?.publicWebsiteAriaLabel ?? 'Visit website in a new tab'}
                   className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <Globe className="w-4 h-4 shrink-0"/>
@@ -369,8 +375,8 @@ END:VCARD`
                   href={linkedinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={t.publicLinkedinTitle}
-                  aria-label={t.publicLinkedinAriaLabel}
+                  title={t?.publicLinkedinTitle ?? 'LinkedIn (external link)'}
+                  aria-label={t?.publicLinkedinAriaLabel ?? 'Open LinkedIn profile in a new tab'}
                   className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-bold leading-none">in</span>
@@ -382,8 +388,8 @@ END:VCARD`
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={t.publicInstagramTitle}
-                  aria-label={t.publicInstagramAriaLabel}
+                  title={t?.publicInstagramTitle ?? 'Instagram (external link)'}
+                  aria-label={t?.publicInstagramAriaLabel ?? 'Open Instagram profile in a new tab'}
                   className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-semibold leading-none">IG</span>
@@ -395,8 +401,8 @@ END:VCARD`
                   href={twitterUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={t.publicTwitterTitle}
-                  aria-label={t.publicTwitterAriaLabel}
+                  title={t?.publicTwitterTitle ?? 'X (external link)'}
+                  aria-label={t?.publicTwitterAriaLabel ?? 'Open X profile in a new tab'}
                   className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-bold leading-none">𝕏</span>
@@ -420,7 +426,7 @@ END:VCARD`
               className="w-full min-h-11 py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
             >
               <Download className="w-4 h-4"/>
-              <span>{t.saveContact}</span>
+              <span>{t?.saveContact ?? 'Save Contact (.vcf)'}</span>
             </a>
           </div>
 
@@ -431,10 +437,10 @@ END:VCARD`
               className="w-full min-h-11 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
-              <span>{t.publicCreateCardCta}</span>
+              <span>{t?.publicCreateCardCta ?? 'Create your free card in seconds'}</span>
             </a>
             <p className="text-[11px] text-slate-400">
-              {t.publicCreateCardHint}
+              {t?.publicCreateCardHint ?? 'Sign in or create your digital identity for free.'}
             </p>
           </div>
 
@@ -448,7 +454,7 @@ END:VCARD`
           href="https://youbit.vercel.app/login" 
           className="inline-flex min-h-11 items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-400 font-medium tracking-wide transition-colors"
         >
-          <span>{t.publicPoweredByPrefix}</span>
+          <span>{t?.publicPoweredByPrefix ?? 'Secure Digital Identity — Powered by'}</span>
           <span className="text-blue-400 font-semibold">Youbit</span>
         </a>
       </footer>
