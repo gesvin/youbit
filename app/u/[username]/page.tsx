@@ -13,8 +13,53 @@ import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
 import { Suspense } from 'react'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
+import { translations } from '@/lib/i18n'
+
+function detectLanguageFromAcceptLanguage(acceptLanguage: string | null): 'es' | 'en' {
+  if (!acceptLanguage) return 'en'
+  const entries = acceptLanguage
+    .split(',')
+    .map((part) => {
+      const [rawTag, ...params] = part.trim().split(';')
+      const qParam = params.find((p) => p.trim().startsWith('q='))
+      const q = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1
+      return {
+        lang: rawTag.trim().toLowerCase(),
+        q: Number.isNaN(q) ? 1 : q,
+      }
+    })
+    .filter((entry) => entry.lang.length > 0)
+    .sort((a, b) => b.q - a.q)
+
+  for (const entry of entries) {
+    if (entry.lang === 'es' || entry.lang.startsWith('es-')) {
+      return 'es'
+    }
+    if (entry.lang === 'en' || entry.lang.startsWith('en-')) {
+      return 'en'
+    }
+  }
+  return 'en'
+}
+
+async function resolveCardLanguage(): Promise<'es' | 'en'> {
+  try {
+    const cookieStore = await cookies()
+    const saved = cookieStore.get('youbit_lang')?.value
+    if (saved === 'es' || saved === 'en') return saved
+  } catch {
+    // Continúa hacia cabecera Accept-Language
+  }
+
+  try {
+    const headerStore = await headers()
+    return detectLanguageFromAcceptLanguage(headerStore.get('accept-language'))
+  } catch {
+    return 'en'
+  }
+}
 
 // Cliente Supabase del servidor para SSR con caché deshabilitada para datos en tiempo real
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -31,17 +76,22 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps) {
   const { username } = await params
+  const lang = await resolveCardLanguage()
+  const t = translations[lang]
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name, bio, avatar_url')
     .ilike('username', username)
     .single()
 
-  if (!profile) return { title: 'Perfil no encontrado | Youbit' }
+  if (!profile) return { title: t.publicNotFoundTitle }
 
+  const displayName = profile.full_name || username
   return {
-    title: `${profile.full_name || username} | Youbit Digital Identity`,
-    description: profile.bio || `Tarjeta de presentación digital de ${profile.full_name}`,
+    title: `${displayName} | Youbit Digital Identity`,
+    description:
+      profile.bio ||
+      t.publicDefaultMetaDescription.replace('{name}', displayName),
     openGraph: {
       images: [profile.avatar_url || '']
     }
@@ -50,6 +100,8 @@ export async function generateMetadata({ params }: PageProps) {
 
 async function PublicProfileCardContent({ params }: PageProps) {
   const { username } = await params
+  const lang = await resolveCardLanguage()
+  const t = translations[lang]
 
   // Consultar perfil público basado en el esquema de Supabase
   const { data: profile, error } = await supabase
@@ -198,7 +250,7 @@ URL:${canShowWebsite ? websiteUrl : ''}
 END:VCARD`
 
   return (
-    <main className="min-h-screen bg-[#0F172A] text-white flex flex-col items-center justify-between p-4 md:p-8 selection:bg-blue-500 selection:text-white">
+    <main className="min-h-dvh bg-[#0F172A] text-white flex flex-col items-center justify-between p-4 md:p-8 overflow-x-hidden selection:bg-blue-500 selection:text-white">
       {/* Componente que sincroniza los datos del perfil en localStorage en segundo plano */}
       <ProfileOfflineSync username={username} profileData={profile} />
 
@@ -235,7 +287,7 @@ END:VCARD`
                     unoptimized 
                   />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">Sin foto</div>
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-500 font-medium">{t.publicNoPhoto}</div>
                 )}
               </div>
             </div>
@@ -250,7 +302,7 @@ END:VCARD`
               <p className="text-xs font-medium text-blue-400">@{profile.username}</p>
               {currentViewer?.isInAgenda && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  En tu agenda
+                  {t.publicInAgendaBadge}
                 </span>
               )}
             </div>
@@ -287,8 +339,8 @@ END:VCARD`
             {canShowEmail && profile.email && (
               <a 
                 href={`mailto:${profile.email}`}
-                aria-label={`Enviar correo a ${profile.email}`}
-                className="w-full py-3 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 shadow-sm transition-all"
+                aria-label={t.publicEmailAriaLabel.replace('{email}', profile.email)}
+                className="w-full min-h-11 py-3 px-4 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-slate-700/60 shadow-sm transition-all"
               >
                 <Mail className="w-4 h-4 text-blue-400 shrink-0"/>
                 <span className="truncate">{profile.email}</span>
@@ -296,7 +348,7 @@ END:VCARD`
             )}
           </div>
 
-          {/* Fila compacta de íconos para Web y Redes Sociales con área táctil accesible (>= 40px) */}
+          {/* Fila compacta de íconos para Web y Redes Sociales con área táctil accesible */}
           {(canShowWebsite || canShowLinkedin || canShowInstagram || canShowTwitter) && (
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               {canShowWebsite && (
@@ -304,9 +356,9 @@ END:VCARD`
                   href={websiteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Sitio web (enlace externo)"
-                  aria-label="Visitar sitio web en una nueva pestaña"
-                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  title={t.publicWebsiteTitle}
+                  aria-label={t.publicWebsiteAriaLabel}
+                  className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <Globe className="w-4 h-4 shrink-0"/>
                   <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
@@ -317,9 +369,9 @@ END:VCARD`
                   href={linkedinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="LinkedIn (enlace externo)"
-                  aria-label="Abrir perfil de LinkedIn en una nueva pestaña"
-                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  title={t.publicLinkedinTitle}
+                  aria-label={t.publicLinkedinAriaLabel}
+                  className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-blue-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-bold leading-none">in</span>
                   <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
@@ -330,9 +382,9 @@ END:VCARD`
                   href={instagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Instagram (enlace externo)"
-                  aria-label="Abrir perfil de Instagram en una nueva pestaña"
-                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  title={t.publicInstagramTitle}
+                  aria-label={t.publicInstagramAriaLabel}
+                  className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-pink-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-semibold leading-none">IG</span>
                   <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
@@ -343,9 +395,9 @@ END:VCARD`
                   href={twitterUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="X (enlace externo)"
-                  aria-label="Abrir perfil de X en una nueva pestaña"
-                  className="min-w-[42px] min-h-[42px] px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
+                  title={t.publicTwitterTitle}
+                  aria-label={t.publicTwitterAriaLabel}
+                  className="min-w-11 min-h-11 px-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-sky-400 border border-slate-700/60 inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   <span className="text-xs font-bold leading-none">𝕏</span>
                   <ExternalLink className="w-3 h-3 text-slate-400 shrink-0"/>
@@ -365,24 +417,24 @@ END:VCARD`
             <a
               href={`data:text/vcard;charset=utf-8,${encodeURIComponent(vCardData)}`}
               download={`${profile.username || 'contacto'}.vcf`}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
+              className="w-full min-h-11 py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
             >
               <Download className="w-4 h-4"/>
-              <span>Guardar Contacto (.vcf)</span>
+              <span>{t.saveContact}</span>
             </a>
           </div>
 
-          {/* CTA único de Conversión: Crea tu tarjeta gratis en segundos */}
+          {/* CTA único de Conversión */}
           <div className="pt-4 border-t border-slate-800/80 text-center space-y-1.5">
             <a
               href="/login"
               className="w-full min-h-11 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
-              <span>Crea tu tarjeta gratis en segundos</span>
+              <span>{t.publicCreateCardCta}</span>
             </a>
             <p className="text-[11px] text-slate-400">
-              ¿Ya tienes cuenta? Inicia sesión o crea tu identidad digital sin costo.
+              {t.publicCreateCardHint}
             </p>
           </div>
 
@@ -390,13 +442,13 @@ END:VCARD`
 
       </div>
 
-      {/* Sello de Marca Inferior temporal hacia /login */}
+      {/* Sello de Marca Inferior hacia /login */}
       <footer className="w-full text-center py-6 mt-4">
         <a 
           href="https://youbit.vercel.app/login" 
-          className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-400 font-medium tracking-wide transition-colors"
+          className="inline-flex min-h-11 items-center gap-1.5 text-[11px] text-slate-500 hover:text-slate-400 font-medium tracking-wide transition-colors"
         >
-          <span>Secure Digital Identity — Powered by</span>
+          <span>{t.publicPoweredByPrefix}</span>
           <span className="text-blue-400 font-semibold">Youbit</span>
         </a>
       </footer>
@@ -412,8 +464,8 @@ export default function PublicProfilePage({ params }: PageProps) {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
-          Cargando perfil...
+        <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
+          {translations?.en?.publicLoadingProfile ?? 'Loading profile...'}
         </main>
       }
     >

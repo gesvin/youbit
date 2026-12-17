@@ -52,6 +52,23 @@ export const translations = {
     reportSuccess: '¡Reporte enviado con éxito! Gracias por tu colaboración.',
     createYourCardFooter: '¿Quieres tu propia tarjeta digital?',
     createYourCardCTA: 'Crea tu Tarjeta Gratis',
+    publicCreateCardCta: 'Crea tu tarjeta gratis en segundos',
+    publicCreateCardHint: 'Accede o crea tu tarjeta digital sin costo.',
+    publicInAgendaBadge: 'En tu agenda',
+    publicNoPhoto: 'Sin foto',
+    publicLoadingProfile: 'Cargando perfil...',
+    publicNotFoundTitle: 'Perfil no encontrado | Youbit',
+    publicDefaultMetaDescription: 'Tarjeta de presentación digital de {name}',
+    publicEmailAriaLabel: 'Enviar correo a {email}',
+    publicWebsiteTitle: 'Sitio web (enlace externo)',
+    publicWebsiteAriaLabel: 'Visitar sitio web en una nueva pestaña',
+    publicLinkedinTitle: 'LinkedIn (enlace externo)',
+    publicLinkedinAriaLabel: 'Abrir perfil de LinkedIn en una nueva pestaña',
+    publicInstagramTitle: 'Instagram (enlace externo)',
+    publicInstagramAriaLabel: 'Abrir perfil de Instagram en una nueva pestaña',
+    publicTwitterTitle: 'X (enlace externo)',
+    publicTwitterAriaLabel: 'Abrir perfil de X en una nueva pestaña',
+    publicPoweredByPrefix: 'Secure Digital Identity — Powered by',
     scannerPageTitle: 'Escáner QR & Tarjeta',
     scannerPageSubtitle: 'Apunta con la cámara para escanear contactos o muestra tu código QR inteligente offline-first.',
     scannerBoxText: 'Escanea tarjetas de otros usuarios al instante',
@@ -216,6 +233,23 @@ export const translations = {
     reportSuccess: 'Report sent successfully! Thank you for your feedback.',
     createYourCardFooter: 'Want your own digital business card?',
     createYourCardCTA: 'Create Your Free Card',
+    publicCreateCardCta: 'Create your free card in seconds',
+    publicCreateCardHint: 'Sign in or create your digital identity for free.',
+    publicInAgendaBadge: 'In your contacts',
+    publicNoPhoto: 'No photo',
+    publicLoadingProfile: 'Loading profile...',
+    publicNotFoundTitle: 'Profile not found | Youbit',
+    publicDefaultMetaDescription: 'Digital business card of {name}',
+    publicEmailAriaLabel: 'Send email to {email}',
+    publicWebsiteTitle: 'Website (external link)',
+    publicWebsiteAriaLabel: 'Visit website in a new tab',
+    publicLinkedinTitle: 'LinkedIn (external link)',
+    publicLinkedinAriaLabel: 'Open LinkedIn profile in a new tab',
+    publicInstagramTitle: 'Instagram (external link)',
+    publicInstagramAriaLabel: 'Open Instagram profile in a new tab',
+    publicTwitterTitle: 'X (external link)',
+    publicTwitterAriaLabel: 'Open X profile in a new tab',
+    publicPoweredByPrefix: 'Secure Digital Identity — Powered by',
     scannerPageTitle: 'QR Scanner & Card',
     scannerPageSubtitle: 'Point your camera to scan contacts or display your offline-first smart QR code.',
     scannerBoxText: 'Scan other users cards instantly',
@@ -333,9 +367,9 @@ export const translations = {
 }
 
 export function getInitialLanguage(): 'es' | 'en' {
-  if (typeof window === 'undefined') return 'es'
-  const saved = localStorage.getItem('youbit_lang') as 'es' | 'en'
-  if (saved && (saved === 'es' || saved === 'en')) return saved
-  const browserLang = navigator.language || (navigator as any).userLanguage || 'es'
-  return browserLang.toLowerCase().startsWith('en') ? 'en' : 'es'
+  if (typeof window === 'undefined') return 'en'
+  const saved = localStorage.getItem('youbit_lang')
+  if (saved === 'es' || saved === 'en') return saved
+  const browserLang = navigator.language || (navigator as { userLanguage?: string }).userLanguage || 'en'
+  return browserLang.toLowerCase().startsWith('es') ? 'es' : 'en'
 }
