@@ -21,17 +21,18 @@ function detectLanguageFromAcceptLanguage(acceptLanguage: string | null): 'es' |
   if (!acceptLanguage) return 'en'
   const entries = acceptLanguage
     .split(',')
-    .map((part) => {
+    .map((part, index) => {
       const [rawTag, ...params] = part.trim().split(';')
       const qParam = params.find((p) => p.trim().startsWith('q='))
       const q = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1
       return {
         lang: rawTag.trim().toLowerCase(),
         q: Number.isNaN(q) ? 1 : q,
+        index,
       }
     })
     .filter((entry) => entry.lang.length > 0)
-    .sort((a, b) => b.q - a.q)
+    .sort((a, b) => (b.q !== a.q ? b.q - a.q : a.index - b.index))
 
   for (const entry of entries) {
     if (entry.lang === 'es' || entry.lang.startsWith('es-')) {
@@ -431,17 +432,14 @@ END:VCARD`
           </div>
 
           {/* CTA único de Conversión */}
-          <div className="pt-4 border-t border-slate-800/80 text-center space-y-1.5">
+          <div className="pt-4 border-t border-slate-800/80 text-center">
             <a
               href="/login"
               className="w-full min-h-11 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-blue-400 hover:text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 shadow-sm transition-all"
             >
               <Sparkles className="w-4 h-4 shrink-0" />
-              <span>{t?.publicCreateCardCta ?? 'Create your free card in seconds'}</span>
+              <span>{t?.publicCreateCardCta ?? 'Sign in or create your digital identity for free.'}</span>
             </a>
-            <p className="text-[11px] text-slate-400">
-              {t?.publicCreateCardHint ?? 'Sign in or create your digital identity for free.'}
-            </p>
           </div>
 
         </div>
