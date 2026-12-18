@@ -11,11 +11,37 @@ import { translations, getInitialLanguage } from '@/lib/i18n'
 export default function FloatingOwnerEditButton({ profileId }: { profileId: string }) {
   const [isOwner, setIsOwner] = useState(false)
   const [isScannerOpen, setIsScannerOpen] = useState(false)
-  const [lang, setLang] = useState<'es' | 'en'>('es')
+  const [lang, setLang] = useState<'es' | 'en'>('en')
   const supabase = createClient()
 
   useEffect(() => {
-    setLang(getInitialLanguage())
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      const match = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('youbit_lang='))
+      const cookieLang = match?.split('=')[1]
+      if (cookieLang === 'es' || cookieLang === 'en') {
+        setLang(cookieLang)
+        return
+      }
+      setLang(getInitialLanguage())
+    }
+
+    syncLang()
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
   }, [])
 
   useEffect(() => {
@@ -48,8 +74,8 @@ export default function FloatingOwnerEditButton({ profileId }: { profileId: stri
           href="/dashboard"
           className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold py-3 px-4 rounded-full shadow-2xl flex items-center gap-2 border border-blue-400/30 transition-all transform hover:scale-105"
         >
-          <Settings className="w-4 h-4 animate-spin" />
-          <span>Editar mi tarjeta</span>
+          <Settings className="w-4 h-4" />
+          <span>{t?.profileViewPublicCardButton ?? (lang === 'es' ? 'Editar mi tarjeta' : 'Edit my card')}</span>
         </Link>
       </div>
 

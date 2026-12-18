@@ -9,12 +9,23 @@ export default function PwaRegister() {
   useEffect(() => {
     // 1. Registro del Service Worker
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      window.addEventListener('load', () => {
+      const registerSw = () => {
         navigator.serviceWorker
-          .register('/sw.js')
-          .then((reg) => console.log('SW registrado con éxito:', reg.scope))
+          .register('/sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            void reg.update()
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+            }
+          })
           .catch((err) => console.error('Error al registrar SW:', err))
-      })
+      }
+
+      if (document.readyState === 'complete') {
+        registerSw()
+      } else {
+        window.addEventListener('load', registerSw, { once: true })
+      }
     } else if ('serviceWorker' in navigator && process.env.NODE_ENV === 'development') {
       // Registrar también en desarrollo si deseas probar la resiliencia offline en localhost
       navigator.serviceWorker.register('/sw.js').catch(() => {})

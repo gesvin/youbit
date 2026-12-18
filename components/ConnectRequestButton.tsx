@@ -2,8 +2,9 @@
 'use client'
 
 import React, { useEffect, useMemo, useState } from 'react'
-import { UserPlus, Clock, Check, XCircle } from 'lucide-react'
+import { UserPlus, Clock, XCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { getInitialLanguage, translations } from '@/lib/i18n'
 
 interface ConnectRequestButtonProps {
   targetUserId: string
@@ -28,8 +29,22 @@ export default function ConnectRequestButton({
   const supabase = useMemo(() => createClient(), [])
   const [state, setState] = useState<RelationState>('loading')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [lang, setLang] = useState<'es' | 'en'>('en')
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    const syncLang = () => setLang(getInitialLanguage())
+    syncLang()
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
+  }, [])
+
+  const t = translations?.[lang] ?? translations?.en
 
   useEffect(() => {
     let active = true
@@ -117,8 +132,8 @@ export default function ConnectRequestButton({
     if (error) {
       setFeedback(
         error.code === '23505'
-          ? 'Ya tienes una invitación pendiente con este usuario.'
-          : 'No se pudo enviar la invitación.'
+          ? (t?.connectInviteDuplicateFeedback ?? 'You already have a pending request with this user.')
+          : (t?.connectInviteErrorFeedback ?? 'Could not send request.')
       )
       if (error.code === '23505') {
         setState('pending_sent')
@@ -127,7 +142,12 @@ export default function ConnectRequestButton({
     }
 
     setState('pending_sent')
-    setFeedback(`Invitación enviada a @${targetUsername}.`)
+    setFeedback(
+      (t?.connectInviteSentFeedback ?? 'Request sent to @{username}.').replace(
+        '{username}',
+        targetUsername
+      )
+    )
 
     const notifyChannel = supabase.channel(`owner-activity-feed-${targetUserId}`)
     notifyChannel.subscribe((status) => {
@@ -156,9 +176,9 @@ export default function ConnectRequestButton({
 
   if (state === 'pending_sent') {
     return (
-      <div className="w-full py-2.5 px-4 bg-amber-500/10 text-amber-300 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-amber-500/30">
-        <Clock className="w-4 h-4 shrink-0" />
-        <span>Invitación pendiente</span>
+      <div className="w-full min-h-11 py-2.5 px-4 bg-amber-500/10 text-amber-300 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-amber-500/30">
+        <Clock className="w-4 h-4 shrink-0"/>
+        <span>{t?.connectPendingSent ?? 'Request pending'}</span>
       </div>
     )
   }
@@ -167,10 +187,10 @@ export default function ConnectRequestButton({
     return (
       <a
         href="/dashboard/activity"
-        className="w-full py-2.5 px-4 bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 transition-all"
+        className="w-full min-h-11 py-2.5 px-4 bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 text-xs font-medium rounded-xl flex items-center justify-center gap-2 border border-blue-500/30 transition-all"
       >
-        <Clock className="w-4 h-4 shrink-0" />
-        <span>Te envió invitación — Revisar en Actividad</span>
+        <Clock className="w-4 h-4 shrink-0"/>
+        <span>{t?.connectPendingReceived ?? 'Sent you a request — Review in Activity'}</span>
       </a>
     )
   }
@@ -181,14 +201,20 @@ export default function ConnectRequestButton({
         type="button"
         disabled={submitting}
         onClick={() => void handleSendInvite()}
-        className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/40 disabled:opacity-50 transition-all cursor-pointer"
+        className="w-full min-h-11 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/40 disabled:opacity-50 transition-all cursor-pointer"
       >
-        <UserPlus className="w-4 h-4 text-blue-400 shrink-0" />
-        <span>{submitting ? 'Enviando invitación...' : 'Enviar invitación de conexión'}</span>
+        <UserPlus className="w-4 h-4 text-blue-400 shrink-0"/>
+        <span>
+          {submitting
+            ? (t?.connectSendingInvite ?? 'Sending request...')
+            : (t?.connectSendInvite ?? 'Send connection request')}
+        </span>
       </button>
       {feedback && (
         <p className="text-[11px] text-slate-300 flex items-center justify-center gap-1">
-          {feedback.includes('No se pudo') && <XCircle className="w-3.5 h-3.5 text-rose-400" />}
+          {(feedback.includes('No se pudo') || feedback.includes('Could not')) && (
+            <XCircle className="w-3.5 h-3.5 text-rose-400"/>
+          )}
           <span>{feedback}</span>
         </p>
       )}

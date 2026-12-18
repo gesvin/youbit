@@ -16,7 +16,29 @@ export default function BottomNav() {
   const [userId, setUserId] = useState<string | null>(null)
 
   useEffect(() => {
-    setLang(getInitialLanguage())
+    const readLangFromCookie = (): 'es' | 'en' | null => {
+      if (typeof document === 'undefined') return null
+      const match = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('youbit_lang='))
+      const value = match?.split('=')[1]
+      return value === 'es' || value === 'en' ? value : null
+    }
+
+    const resolveCurrentLang = (): 'es' | 'en' => {
+      const cookieLang = readLangFromCookie()
+      if (cookieLang) {
+        try {
+          window.localStorage.setItem('youbit_lang', cookieLang)
+        } catch {
+          // Ignora errores de almacenamiento
+        }
+        return cookieLang
+      }
+      return getInitialLanguage()
+    }
+
+    setLang(resolveCurrentLang())
 
     const syncLang = (event?: Event) => {
       const customDetail =
@@ -27,7 +49,7 @@ export default function BottomNav() {
         setLang(customDetail)
         return
       }
-      setLang(getInitialLanguage())
+      setLang(resolveCurrentLang())
     }
 
     window.addEventListener('youbit:lang-change', syncLang)
