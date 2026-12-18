@@ -7,22 +7,34 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 
+function persistLanguageCookie(lang: 'es' | 'en') {
+  if (typeof document === 'undefined') return
+  const secureAttr =
+    typeof window !== 'undefined' && window.location.protocol === 'https:'
+      ? '; Secure'
+      : ''
+  document.cookie = `youbit_lang=${lang}; path=/; max-age=31536000; SameSite=Lax${secureAttr}`
+}
+
 export default function SettingsPage() {
   const router = useRouter()
-  const [lang, setLang] = useState<'es' | 'en'>('es')
+  const [lang, setLang] = useState<'es' | 'en'>('en')
   const [loadingLogout, setLoadingLogout] = useState(false)
 
   useEffect(() => {
-    setLang(getInitialLanguage())
+    const initialLang = getInitialLanguage()
+    setLang(initialLang)
+    persistLanguageCookie(initialLang)
   }, [])
 
-  const t = translations[lang]
+  const t = translations?.[lang] ?? translations?.en
 
   const handleToggleLanguage = () => {
     const nextLang: 'es' | 'en' = lang === 'es' ? 'en' : 'es'
     setLang(nextLang)
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('youbit_lang', nextLang)
+      persistLanguageCookie(nextLang)
       window.dispatchEvent(new CustomEvent('youbit:lang-change', { detail: nextLang }))
     }
   }
@@ -40,23 +52,23 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-start p-6 bg-[#0F172A] text-white pb-24">
+    <main className="flex min-h-dvh flex-col items-center justify-start p-6 bg-[#0F172A] text-white pb-24 overflow-x-hidden">
       <div className="w-full max-w-md space-y-6 pt-6">
         <div className="flex justify-center">
           <Logo size="sm" variant="light" />
         </div>
         
         <div className="bg-[#1E293B] p-6 rounded-2xl shadow-lg border border-slate-800 space-y-4">
-          <h2 className="text-lg font-bold text-white">{t.settingsTitle}</h2>
+          <h2 className="text-lg font-bold text-white">{t?.settingsTitle ?? 'PWA Settings'}</h2>
           
           <div className="space-y-3 text-sm text-slate-300">
             <div className="flex justify-between items-center py-2 border-b border-slate-700">
-              <span>{t.languageLabel}</span>
+              <span>{t?.languageLabel ?? 'Language (i18n)'}</span>
               <button
                 type="button"
                 onClick={handleToggleLanguage}
-                aria-label={t.languageSwitchAriaLabel}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold uppercase transition-colors cursor-pointer"
+                aria-label={t?.languageSwitchAriaLabel ?? 'Switch application language'}
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold uppercase transition-colors cursor-pointer"
               >
                 <span className={lang === 'es' ? 'text-blue-400' : 'text-slate-400'}>
                   ES
@@ -69,8 +81,8 @@ export default function SettingsPage() {
             </div>
             
             <div className="flex justify-between items-center py-2 border-b border-slate-700">
-              <span>{t.offlineModeLabel}</span>
-              <span className="text-emerald-400 font-semibold">{t.offlineStatus}</span>
+              <span>{t?.offlineModeLabel ?? 'Offline Mode'}</span>
+              <span className="text-emerald-400 font-semibold">{t?.offlineStatus ?? 'Active'}</span>
             </div>
           </div>
 
@@ -79,10 +91,10 @@ export default function SettingsPage() {
             <button
               onClick={handleSignOut}
               disabled={loadingLogout}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-all duration-200 disabled:opacity-50"
+              className="w-full min-h-11 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-all duration-200 disabled:opacity-50"
             >
               <LogOut className="w-4 h-4" />
-              <span>{loadingLogout ? t.logoutSubmitting : t.logoutButton}</span>
+              <span>{loadingLogout ? (t?.logoutSubmitting ?? 'Signing out...') : (t?.logoutButton ?? 'Sign Out')}</span>
             </button>
           </div>
         </div>
