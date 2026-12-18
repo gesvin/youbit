@@ -21,8 +21,9 @@ export default function PublicQRModal({ username, fullName }: PublicQRModalProps
     <>
       {/* Botón flotante/activador para abrir el modal */}
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="p-2 bg-slate-900/90 hover:bg-slate-800 text-blue-400 rounded-xl border border-slate-700/60 shadow-sm transition-all flex items-center justify-center"
+        className="min-w-11 min-h-11 p-2 bg-slate-900/90 hover:bg-slate-800 text-blue-400 rounded-xl border border-slate-700/60 shadow-sm transition-all flex items-center justify-center"
         title="Mostrar Código QR"
       >
         <QrCode className="w-5 h-5" />

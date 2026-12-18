@@ -81,16 +81,23 @@ export default function BottomNav() {
           .eq('status', 'pending'),
       ])
 
-      if (chatsRes.error || incomingInvitesRes.error || bridgeInvitesRes.error) {
+      const unreadChatsTotal = !chatsRes.error
+        ? (chatsRes.data ?? []).reduce(
+            (acc: number, row: { unread_by_owner?: number | null }) =>
+              acc + Math.max(0, Number(row.unread_by_owner ?? 0)),
+            0
+          )
+        : 0
+      const incomingPendingTotal = !incomingInvitesRes.error
+        ? (incomingInvitesRes.data ?? []).length
+        : 0
+      const bridgePendingTotal = !bridgeInvitesRes.error
+        ? (bridgeInvitesRes.data ?? []).length
+        : 0
+
+      if (chatsRes.error && incomingInvitesRes.error && bridgeInvitesRes.error) {
         return
       }
-
-      const unreadChatsTotal = (chatsRes.data ?? []).reduce(
-        (acc: number, row: { unread_by_owner?: number | null }) => acc + Math.max(0, Number(row.unread_by_owner ?? 0))
-        
-      )
-      const incomingPendingTotal = (incomingInvitesRes.data ?? []).length
-      const bridgePendingTotal = (bridgeInvitesRes.data ?? []).length
 
       setPendingCount(unreadChatsTotal + incomingPendingTotal + bridgePendingTotal)
     },

@@ -273,7 +273,7 @@ END:VCARD`
         <div className="bg-[#1E293B]/90 backdrop-blur-xl border border-slate-800/80 rounded-3xl shadow-2xl p-6 space-y-6 text-center relative overflow-hidden">
           
           {/* Menú de opciones (Reportar tarjeta) en la esquina superior izquierda */}
-          <ProfileOptionsMenu profileId={profile.id} username={profile.username} />
+          <ProfileOptionsMenu profileId={profile.id} username={profile.username} lang={lang} />
 
           {/* Botón de QR flotante en la esquina superior derecha */}
           <div className="absolute top-4 right-4 z-10">

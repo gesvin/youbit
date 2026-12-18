@@ -106,18 +106,13 @@ export default function ProfileOptionsMenu({ profileId, username, lang = 'es' }:
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-left shadow-2xl relative">
             
             <button
-              onClick={() => setIsOpenReportModal(false)}
-              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800/60 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <button
+              type="button"
               onClick={() => {
                 setIsOpenReportModal(false)
                 setSubmitted(false)
               }}
-              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800/60 transition-colors"
+              aria-label={t.close}
+              className="absolute top-4 right-4 min-w-11 min-h-11 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800/60 transition-colors flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
