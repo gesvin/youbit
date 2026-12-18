@@ -467,30 +467,15 @@ END:VCARD`
   )
 }
 
-async function PublicProfileCardFallback({ params }: PageProps) {
-  await connection()
-  await params
-  const lang = await resolveCardLanguage()
-  const t = getSafeTranslations(lang)
-  return (
-    <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
-      {t?.publicLoadingProfile ?? 'Loading profile...'}
-    </main>
-  )
-}
-
 export default function PublicProfilePage({ params }: PageProps) {
   return (
     <Suspense
       fallback={
         <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
-          Loading profile...
+          {translations?.en?.publicLoadingProfile ?? 'Loading profile...'}
         </main>
       }
     >
-      <Suspense fallback={null}>
-        <PublicProfileCardFallback params={params} />
-      </Suspense>
       <PublicProfileCardContent params={params} />
     </Suspense>
   )
