@@ -14,6 +14,7 @@ import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
 import { Suspense } from 'react'
 import { cookies, headers } from 'next/headers'
+import { connection } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { translations } from '@/lib/i18n'
 
@@ -80,6 +81,7 @@ function getSafeTranslations(lang: 'es' | 'en') {
 }
 
 export async function generateMetadata({ params }: PageProps) {
+  await connection()
   const { username } = await params
   const lang = await resolveCardLanguage()
   const t = getSafeTranslations(lang)
@@ -106,6 +108,7 @@ export async function generateMetadata({ params }: PageProps) {
 }
 
 async function PublicProfileCardContent({ params }: PageProps) {
+  await connection()
   const { username } = await params
   const lang = await resolveCardLanguage()
   const t = getSafeTranslations(lang)
@@ -464,15 +467,30 @@ END:VCARD`
   )
 }
 
+async function PublicProfileCardFallback({ params }: PageProps) {
+  await connection()
+  await params
+  const lang = await resolveCardLanguage()
+  const t = getSafeTranslations(lang)
+  return (
+    <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
+      {t?.publicLoadingProfile ?? 'Loading profile...'}
+    </main>
+  )
+}
+
 export default function PublicProfilePage({ params }: PageProps) {
   return (
     <Suspense
       fallback={
         <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
-          {translations?.en?.publicLoadingProfile ?? 'Loading profile...'}
+          Loading profile...
         </main>
       }
     >
+      <Suspense fallback={null}>
+        <PublicProfileCardFallback params={params} />
+      </Suspense>
       <PublicProfileCardContent params={params} />
     </Suspense>
   )
