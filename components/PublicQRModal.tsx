@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { QrCode, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 
@@ -11,9 +11,11 @@ interface PublicQRModalProps {
 
 export default function PublicQRModal({ username, fullName }: PublicQRModalProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const profileUrl = typeof window !== 'undefined' 
-    ? `${window.location.origin}/u/${username}` 
-    : `https://youbit.app/u/${username}`
+  const [profileUrl, setProfileUrl] = useState(`https://youbit.vercel.app/u/${username}`)
+
+  useEffect(() => {
+    setProfileUrl(`${window.location.origin}/u/${username}`)
+  }, [username])
 
   return (
     <>

@@ -150,7 +150,7 @@ export default function ConnectRequestButton({
     )
 
     const notifyChannel = supabase.channel(`owner-activity-feed-${targetUserId}`)
-    notifyChannel.subscribe((status) => {
+    notifyChannel.subscribe((status: string) => {
       if (status === 'SUBSCRIBED') {
         void notifyChannel.send({
           type: 'broadcast',

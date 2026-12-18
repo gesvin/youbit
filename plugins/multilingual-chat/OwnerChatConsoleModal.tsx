@@ -347,19 +347,19 @@ export default function OwnerChatConsoleModal({
       const agendaSet = new Set<string>(
         (!myConnectionsRes.error && myConnectionsRes.data ? myConnectionsRes.data : [])
           .map((row: { contact_id?: string | null }) => row.contact_id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
       )
 
       const sentSet = new Set<string>(
         (!sentPendingRes.error && sentPendingRes.data ? sentPendingRes.data : [])
           .map((row: { recipient_id?: string | null }) => row.recipient_id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
       )
 
       const receivedSet = new Set<string>(
         (!receivedPendingRes.error && receivedPendingRes.data ? receivedPendingRes.data : [])
           .map((row: { requester_id?: string | null }) => row.requester_id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
       )
 
       setPendingSentUserIds(sentSet)
@@ -600,7 +600,7 @@ export default function OwnerChatConsoleModal({
       .channel(`chat-conv-${convId}`, {
         config: { broadcast: { ack: false, self: false } },
       })
-      .on('broadcast', { event: 'typing' }, (payload) => {
+      .on('broadcast', { event: 'typing' }, (payload: { payload?: unknown }) => {
         if (!active) return
         const data = (payload?.payload ?? payload) as {
           conversationId?: string
@@ -635,7 +635,7 @@ export default function OwnerChatConsoleModal({
           if (active) setIsVisitorTyping(false)
         }, 2500)
       })
-      .subscribe((status) => {
+      .subscribe((status: string) => {
         if (!active) return
         channelSubscribed = status === 'SUBSCRIBED'
       })
@@ -674,7 +674,7 @@ export default function OwnerChatConsoleModal({
           schema: 'public',
           table: 'chat_messages',
         },
-        (payload) => {
+        (payload: { new: unknown }) => {
           const incoming = payload.new as OwnerChatMessage
           if (!incoming?.id || !incoming?.conversation_id) return
 
@@ -753,7 +753,7 @@ export default function OwnerChatConsoleModal({
           schema: 'public',
           table: 'chat_conversations',
         },
-        (payload) => {
+        (payload: { new: unknown }) => {
           const updated = payload.new as Partial<OwnerChatConversationSummary> & {
             id?: string
             owner_user_id?: string | null
@@ -813,7 +813,7 @@ export default function OwnerChatConsoleModal({
           schema: 'public',
           table: 'chat_conversations',
         },
-        (payload) => {
+        (payload: { new: unknown }) => {
           const inserted = payload.new as Partial<OwnerChatConversationSummary> & {
             id?: string
             owner_user_id?: string | null
@@ -1022,7 +1022,7 @@ export default function OwnerChatConsoleModal({
     )
 
     const notifyChannel = supabase.channel(`owner-activity-feed-${targetId}`)
-    notifyChannel.subscribe((status) => {
+    notifyChannel.subscribe((status: string) => {
       if (status === 'SUBSCRIBED') {
         void notifyChannel.send({
           type: 'broadcast',

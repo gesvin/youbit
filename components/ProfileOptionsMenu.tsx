@@ -1,13 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { MoreVertical, Flag, X, Sparkles } from 'lucide-react'
-import { createClient } from '@supabase/supabase-js'
+import { MoreVertical, Flag, X } from 'lucide-react'
+import { createClient } from '@/lib/supabase'
 
-// Inicializar cliente Supabase de cliente
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-const supabase = createClient(supabaseUrl, supabaseAnonKey)
+const supabase = createClient()
 
 interface ProfileOptionsMenuProps {
   profileId: string
@@ -79,9 +76,10 @@ export default function ProfileOptionsMenu({ profileId, username, lang = 'es' }:
       {/* Botón de Menú de Opciones (Tres puntos) en esquina superior opuesta al QR */}
       <div className="absolute top-4 left-4 z-10">
         <button
+          type="button"
           onClick={() => setIsOpenMenu(!isOpenMenu)}
-          className="p-2 bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl border border-slate-700/60 shadow-sm transition-all flex items-center justify-center"
-          title="Opciones"
+          className="min-w-11 min-h-11 p-2 bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl border border-slate-700/60 shadow-sm transition-all flex items-center justify-center"
+          title={lang === 'es' ? 'Opciones' : 'Options'}
         >
           <MoreVertical className="w-5 h-5" />
         </button>

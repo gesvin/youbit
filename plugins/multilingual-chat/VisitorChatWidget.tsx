@@ -182,7 +182,7 @@ export default function VisitorChatWidget({
       .channel(`chat-conv-${conversationId}`, {
         config: { broadcast: { ack: false } },
       })
-      .on('broadcast', { event: 'new_message' }, (payload) => {
+      .on('broadcast', { event: 'new_message' }, (payload: { payload?: { message?: unknown }; message?: unknown }) => {
         if (!active) return
         const incoming = (payload?.payload?.message ?? payload?.message) as
           | ChatMessageItem
@@ -199,7 +199,7 @@ export default function VisitorChatWidget({
           prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
         )
       })
-      .on('broadcast', { event: 'typing' }, (payload) => {
+      .on('broadcast', { event: 'typing' }, (payload: { payload?: unknown }) => {
         if (!active) return
         const data = (payload?.payload ?? payload) as {
           conversationId?: string

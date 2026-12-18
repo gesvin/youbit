@@ -390,7 +390,7 @@ export default function ActivityPage() {
 
   useEffect(() => {
     let active = true
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(({ data }: { data: { user: { id: string } | null } }) => {
       if (!active) return
       const uid = data.user?.id ?? null
       setUserId(uid)

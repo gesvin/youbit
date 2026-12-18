@@ -160,7 +160,7 @@ export default function BridgesPage() {
 
               const fallbackTimer = setTimeout(finish, 1500)
 
-              notifyChannel.subscribe((status) => {
+              notifyChannel.subscribe((status: string) => {
                 if (status === 'SUBSCRIBED') {
                   void Promise.resolve(
                     notifyChannel.send({

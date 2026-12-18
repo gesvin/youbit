@@ -86,8 +86,8 @@ export default function BottomNav() {
       }
 
       const unreadChatsTotal = (chatsRes.data ?? []).reduce(
-        (acc, row) => acc + Math.max(0, Number(row.unread_by_owner ?? 0)),
-        0
+        (acc: number, row: { unread_by_owner?: number | null }) => acc + Math.max(0, Number(row.unread_by_owner ?? 0))
+        
       )
       const incomingPendingTotal = (incomingInvitesRes.data ?? []).length
       const bridgePendingTotal = (bridgeInvitesRes.data ?? []).length
@@ -102,7 +102,7 @@ export default function BottomNav() {
 
     let active = true
 
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getUser().then(({ data }: { data: { user: { id: string } | null } }) => {
       if (!active) return
       const uid = data.user?.id ?? null
       setUserId(uid)
@@ -115,7 +115,7 @@ export default function BottomNav() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((_event: string, session: { user?: { id?: string } | null } | null) => {
       if (!active) return
       const uid = session?.user?.id ?? null
       setUserId(uid)
