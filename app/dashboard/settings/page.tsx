@@ -36,6 +36,7 @@ export default function SettingsPage() {
       window.localStorage.setItem('youbit_lang', nextLang)
       persistLanguageCookie(nextLang)
       window.dispatchEvent(new CustomEvent('youbit:lang-change', { detail: nextLang }))
+      router.refresh()
     }
   }
 
