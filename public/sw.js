@@ -1,4 +1,4 @@
-const CACHE_NAME = 'youbit-pwa-v1';
+const CACHE_NAME = 'youbit-pwa-v2';
 const STATIC_ASSETS = ['/', '/manifest.json', '/favicon.ico'];
 
 function resolveSafeNotificationUrl(rawUrl) {
@@ -51,6 +51,25 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, clone);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match('/'))
+        )
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const networkFetch = fetch(event.request)
