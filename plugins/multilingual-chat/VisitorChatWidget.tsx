@@ -96,6 +96,11 @@ export default function VisitorChatWidget({
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   const t = getChatTranslations(visitorLang)
+  const buttonLang =
+    hasManualChatLang && (visitorLang === 'es' || visitorLang === 'en')
+      ? visitorLang
+      : uiLang
+  const buttonTranslations = getChatTranslations(buttonLang)
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null)
   const [hasMoreMessages, setHasMoreMessages] = useState(false)
@@ -414,7 +419,7 @@ const notifyTyping = (hasText = true) => {
         className="w-full py-3 px-4 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 border border-blue-500/40 shadow-sm transition-all cursor-pointer"
       >
         <MessageCircle className="w-4 h-4 text-blue-400 shrink-0" />
-        <span>{t.chatOpenVisitorButton}</span>
+        <span>{buttonTranslations.chatOpenVisitorButton}</span>
       </button>
 
       {isOpen &&
