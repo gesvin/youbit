@@ -65,17 +65,8 @@ export default function VisitorChatWidget({
 }: VisitorChatWidgetProps) {
   const supabase = useMemo(() => createClient(), [])
   const [isOpen, setIsOpen] = useState(false)
-  const [hasManualChatLang, setHasManualChatLang] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
-    return localStorage.getItem(`youbit_chat_lang_manual_${ownerUserId}`) === '1'
-  })
-  const [visitorLang, setVisitorLang] = useState<string>(() => {
-    if (typeof window === 'undefined') return uiLang
-    const isManual = localStorage.getItem(`youbit_chat_lang_manual_${ownerUserId}`) === '1'
-    const saved = localStorage.getItem(`youbit_chat_lang_${ownerUserId}`)
-    if (isManual && saved) return saved
-    return uiLang || detectBrowserLang()
-  })
+  const [hasManualChatLang, setHasManualChatLang] = useState<boolean>(false)
+  const [visitorLang, setVisitorLang] = useState<string>(uiLang)
   const [visitorToken] = useState<string>(() => {
     if (typeof window === 'undefined') return ''
     const tokenKey = `youbit_chat_visitor_token_${ownerUserId}`
@@ -146,16 +137,23 @@ export default function VisitorChatWidget({
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    if (!hasManualChatLang && uiLang) {
+    const isManual = localStorage.getItem(`youbit_chat_lang_manual_${ownerUserId}`) === '1'
+    const saved = localStorage.getItem(`youbit_chat_lang_${ownerUserId}`)
+    setHasManualChatLang(isManual)
+    if (isManual && saved) {
+      setVisitorLang(saved)
+    } else if (uiLang) {
       setVisitorLang(uiLang)
+    } else {
+      setVisitorLang(detectBrowserLang())
     }
-  }, [hasManualChatLang, uiLang])
+  }, [ownerUserId, uiLang])
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && visitorLang) {
+    if (typeof window !== 'undefined' && visitorLang && hasManualChatLang) {
       localStorage.setItem(`youbit_chat_lang_${ownerUserId}`, visitorLang)
     }
-  }, [ownerUserId, visitorLang])
+  }, [ownerUserId, visitorLang, hasManualChatLang])
 
   useEffect(() => {
     if (!isOpen || !conversationId || !visitorToken) {
@@ -482,7 +480,7 @@ const notifyTyping = (hasText = true) => {
               {chatEntryState === 'guest' && (
                 <div className="rounded-xl bg-blue-500/10 border border-blue-500/25 px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2 shrink-0">
                   <span>
-                    {visitorLang === 'es'
+                    {t === getChatTranslations('es')
                       ? 'El número de mensajes para usuarios no registrados es limitado; para chatear con más fluidez crea tu cuenta gratis en menos de un minuto.'
                       : 'Guest messaging has a message limit; create a free account in under a minute to chat more smoothly.'}
                   </span>
@@ -490,14 +488,14 @@ const notifyTyping = (hasText = true) => {
                     href="https://youbit.vercel.app/login"
                     className="text-blue-300 hover:text-blue-200 font-semibold underline underline-offset-2 shrink-0"
                   >
-                    {visitorLang === 'es' ? 'Crear cuenta gratis' : 'Create free account'}
+                    {t === getChatTranslations('es') ? 'Crear cuenta gratis' : 'Create free account'}
                   </a>
                 </div>
               )}
 
               {chatEntryState === 'authenticated_not_in_agenda' && (
                 <div className="rounded-xl bg-slate-800/70 border border-slate-700/70 px-3 py-1.5 text-[11px] text-slate-300 shrink-0">
-                  {visitorLang === 'es'
+                  {t === getChatTranslations('es')
                     ? 'Chateando con tu cuenta registrada (aún no conectado en tu Agenda).'
                     : 'Chatting with your registered account (not yet connected in your Contacts).'}
                 </div>
@@ -505,7 +503,7 @@ const notifyTyping = (hasText = true) => {
 
               {chatEntryState === 'contact_in_agenda' && (
                 <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 text-[11px] text-emerald-200 shrink-0">
-                  {visitorLang === 'es'
+                  {t === getChatTranslations('es')
                     ? 'Conversación directa con un contacto de tu Agenda.'
                     : 'Direct conversation with a contact in your Agenda.'}
                 </div>
