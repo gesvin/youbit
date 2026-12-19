@@ -232,7 +232,7 @@ END:VCARD`
 
           {/* Botón de QR flotante en la esquina superior derecha */}
           <div className="absolute top-4 right-4 z-10">
-            <PublicQRModal username={profile.username} fullName={profile.full_name} />
+            <PublicQRModal username={profile.username} fullName={profile.full_name} initialLang={lang} />
           </div>
 
           {/* Avatar en Alta Calidad (esquina inferior derecha reservada para badge PRO futuro) */}

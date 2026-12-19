@@ -3,19 +3,39 @@
 import { useEffect, useState } from 'react'
 import { QrCode, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
+import { getInitialLanguage, translations } from '@/lib/i18n'
 
 interface PublicQRModalProps {
   username: string
   fullName?: string
+  initialLang?: 'es' | 'en'
 }
 
-export default function PublicQRModal({ username, fullName }: PublicQRModalProps) {
+export default function PublicQRModal({
+  username,
+  fullName,
+  initialLang = 'en',
+}: PublicQRModalProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [profileUrl, setProfileUrl] = useState(`https://youbit.vercel.app/u/${username}`)
+  const [lang, setLang] = useState<'es' | 'en'>(initialLang)
 
   useEffect(() => {
     setProfileUrl(`${window.location.origin}/u/${username}`)
   }, [username])
+
+  useEffect(() => {
+    const syncLang = () => setLang(getInitialLanguage())
+    syncLang()
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
+  }, [])
+
+  const t = translations?.[lang] ?? translations?.en
 
   return (
     <>
@@ -24,7 +44,8 @@ export default function PublicQRModal({ username, fullName }: PublicQRModalProps
         type="button"
         onClick={() => setIsOpen(true)}
         className="min-w-11 min-h-11 p-2 bg-slate-900/90 hover:bg-slate-800 text-blue-400 rounded-xl border border-slate-700/60 shadow-sm transition-all flex items-center justify-center"
-        title="Mostrar Código QR"
+        title={t?.showQr ?? 'Show QR Code'}
+        aria-label={t?.showQr ?? 'Show QR Code'}
       >
         <QrCode className="w-5 h-5" />
       </button>
@@ -36,7 +57,9 @@ export default function PublicQRModal({ username, fullName }: PublicQRModalProps
             
             {/* Botón de cierre */}
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
+              aria-label={t?.close ?? 'Close'}
               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-full bg-slate-800/60 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -46,7 +69,7 @@ export default function PublicQRModal({ username, fullName }: PublicQRModalProps
               <h3 className="text-lg font-bold text-white tracking-tight">
                 {fullName || `@${username}`}
               </h3>
-              <p className="text-xs text-slate-400">Escanea para abrir la tarjeta digital</p>
+              <p className="text-xs text-slate-400">{t?.qrModalSubtitle ?? 'Point your mobile camera to access my profile'}</p>
             </div>
 
             {/* Contenedor del QR con marco blanco de alto contraste forzado */}
@@ -64,10 +87,11 @@ export default function PublicQRModal({ username, fullName }: PublicQRModalProps
             </div>
 
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
               className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl transition-all"
             >
-              Cerrar
+              {t?.close ?? 'Close'}
             </button>
 
           </div>

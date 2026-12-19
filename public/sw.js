@@ -47,15 +47,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin.includes('supabase.co')) {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match(event.request))
+      fetch(event.request).then((res) => res || new Response('', { status: 504 }))
+        .catch(async () => (await caches.match(event.request)) || new Response('', { status: 503 }))
     );
     return;
   }
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match('/'))
-      )
+      fetch(event.request, { cache: 'no-store' }).catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        const fallback = await caches.match('/');
+        return fallback || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      })
     );
     return;
   }

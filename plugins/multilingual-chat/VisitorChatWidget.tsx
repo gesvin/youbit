@@ -65,10 +65,16 @@ export default function VisitorChatWidget({
 }: VisitorChatWidgetProps) {
   const supabase = useMemo(() => createClient(), [])
   const [isOpen, setIsOpen] = useState(false)
+  const [hasManualChatLang, setHasManualChatLang] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return localStorage.getItem(`youbit_chat_lang_manual_${ownerUserId}`) === '1'
+  })
   const [visitorLang, setVisitorLang] = useState<string>(() => {
     if (typeof window === 'undefined') return uiLang
+    const isManual = localStorage.getItem(`youbit_chat_lang_manual_${ownerUserId}`) === '1'
     const saved = localStorage.getItem(`youbit_chat_lang_${ownerUserId}`)
-    return saved || uiLang || detectBrowserLang()
+    if (isManual && saved) return saved
+    return uiLang || detectBrowserLang()
   })
   const [visitorToken] = useState<string>(() => {
     if (typeof window === 'undefined') return ''
@@ -137,6 +143,13 @@ export default function VisitorChatWidget({
       setConversationId(savedConv)
     })
   }, [ownerUserId])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (!hasManualChatLang && uiLang) {
+      setVisitorLang(uiLang)
+    }
+  }, [hasManualChatLang, uiLang])
 
   useEffect(() => {
     if (typeof window !== 'undefined' && visitorLang) {
@@ -448,7 +461,14 @@ const notifyTyping = (hasText = true) => {
                 <select
                   id="visitor-chat-lang-select"
                   value={visitorLang}
-                  onChange={(e) => setVisitorLang(e.target.value)}
+                  onChange={(e) => {
+                    const nextLang = e.target.value
+                    setVisitorLang(nextLang)
+                    setHasManualChatLang(true)
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem(`youbit_chat_lang_manual_${ownerUserId}`, '1')
+                    }
+                  }}
                   className="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
                 >
                   {VISITOR_LANGUAGES.map((opt) => (
