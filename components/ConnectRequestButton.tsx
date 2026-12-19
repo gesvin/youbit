@@ -10,6 +10,7 @@ interface ConnectRequestButtonProps {
   targetUserId: string
   targetUsername: string
   source?: 'qr' | 'profile_link'
+  initialLang?: 'es' | 'en'
 }
 
 type RelationState =
@@ -25,11 +26,12 @@ export default function ConnectRequestButton({
   targetUserId,
   targetUsername,
   source = 'profile_link',
+  initialLang = 'en',
 }: ConnectRequestButtonProps) {
   const supabase = useMemo(() => createClient(), [])
   const [state, setState] = useState<RelationState>('loading')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [lang, setLang] = useState<'es' | 'en'>('en')
+  const [lang, setLang] = useState<'es' | 'en'>(initialLang)
   const [submitting, setSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
 

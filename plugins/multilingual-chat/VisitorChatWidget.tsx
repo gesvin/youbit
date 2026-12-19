@@ -12,6 +12,7 @@ interface VisitorChatWidgetProps {
   ownerDisplayName: string
   ownerLanguage?: string
   autoTranslate?: boolean
+  uiLang?: 'es' | 'en'
   viewerUserId?: string | null
   viewerDisplayName?: string | null
   viewerEmail?: string | null
@@ -56,6 +57,7 @@ export default function VisitorChatWidget({
   ownerDisplayName,
   ownerLanguage = 'nl',
   autoTranslate = true,
+  uiLang = 'en',
   viewerUserId = null,
   viewerDisplayName = null,
   viewerEmail = null,
@@ -64,9 +66,9 @@ export default function VisitorChatWidget({
   const supabase = useMemo(() => createClient(), [])
   const [isOpen, setIsOpen] = useState(false)
   const [visitorLang, setVisitorLang] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'en'
+    if (typeof window === 'undefined') return uiLang
     const saved = localStorage.getItem(`youbit_chat_lang_${ownerUserId}`)
-    return saved || detectBrowserLang()
+    return saved || uiLang || detectBrowserLang()
   })
   const [visitorToken] = useState<string>(() => {
     if (typeof window === 'undefined') return ''

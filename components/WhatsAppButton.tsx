@@ -6,10 +6,11 @@ import { getInitialLanguage } from '@/lib/i18n'
 
 interface WhatsAppButtonProps {
   phoneNumber: string
+  initialLang?: 'es' | 'en'
 }
 
-export default function WhatsAppButton({ phoneNumber }: WhatsAppButtonProps) {
-  const [lang, setLang] = useState<'es' | 'en'>('en')
+export default function WhatsAppButton({ phoneNumber, initialLang = 'en' }: WhatsAppButtonProps) {
+  const [lang, setLang] = useState<'es' | 'en'>(initialLang)
 
   useEffect(() => {
     const syncLang = () => setLang(getInitialLanguage())

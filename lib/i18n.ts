@@ -1,5 +1,4 @@
 // lib/i18n.ts
-'use client'
 
 export const translations = {
   es: {
@@ -74,7 +73,7 @@ export const translations = {
     publicInstagramAriaLabel: 'Abrir perfil de Instagram en una nueva pestaña',
     publicTwitterTitle: 'X (enlace externo)',
     publicTwitterAriaLabel: 'Abrir perfil de X en una nueva pestaña',
-    publicPoweredByPrefix: 'Secure Digital Identity — Powered by',
+    publicPoweredByPrefix: 'Identidad digital segura — Impulsada por',
     scannerPageTitle: 'Escáner QR & Tarjeta',
     scannerPageSubtitle: 'Apunta con la cámara para escanear contactos o muestra tu código QR inteligente offline-first.',
     scannerBoxText: 'Escanea tarjetas de otros usuarios al instante',
@@ -380,8 +379,18 @@ export const translations = {
 
 export function getInitialLanguage(): 'es' | 'en' {
   if (typeof window === 'undefined') return 'en'
+
+  const cookieLang = document.cookie
+    .split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith('youbit_lang='))
+    ?.split('=')[1]
+
+  if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
+
   const saved = localStorage.getItem('youbit_lang')
   if (saved === 'es' || saved === 'en') return saved
+
   const browserLang = navigator.language || (navigator as { userLanguage?: string }).userLanguage || 'en'
   return browserLang.toLowerCase().startsWith('es') ? 'es' : 'en'
 }

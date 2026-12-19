@@ -13,55 +13,11 @@ import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
 import { Suspense } from 'react'
-import { cookies, headers } from 'next/headers'
+import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { translations } from '@/lib/i18n'
-
-function detectLanguageFromAcceptLanguage(acceptLanguage: string | null): 'es' | 'en' {
-  if (!acceptLanguage) return 'en'
-  const entries = acceptLanguage
-    .split(',')
-    .map((part, index) => {
-      const [rawTag, ...params] = part.trim().split(';')
-      const qParam = params.find((p) => p.trim().startsWith('q='))
-      const q = qParam ? Number.parseFloat(qParam.trim().slice(2)) : 1
-      return {
-        lang: rawTag.trim().toLowerCase(),
-        q: Number.isNaN(q) ? 1 : q,
-        index,
-      }
-    })
-    .filter((entry) => entry.lang.length > 0)
-    .sort((a, b) => (b.q !== a.q ? b.q - a.q : a.index - b.index))
-
-  for (const entry of entries) {
-    if (entry.lang === 'es' || entry.lang.startsWith('es-')) {
-      return 'es'
-    }
-    if (entry.lang === 'en' || entry.lang.startsWith('en-')) {
-      return 'en'
-    }
-  }
-  return 'en'
-}
-
-async function resolveCardLanguage(): Promise<'es' | 'en'> {
-  try {
-    const cookieStore = await cookies()
-    const saved = cookieStore.get('youbit_lang')?.value
-    if (saved === 'es' || saved === 'en') return saved
-  } catch {
-    // Continúa hacia cabecera Accept-Language
-  }
-
-  try {
-    const headerStore = await headers()
-    return detectLanguageFromAcceptLanguage(headerStore.get('accept-language'))
-  } catch {
-    return 'en'
-  }
-}
+import { getSafeServerTranslations, resolveServerLanguage } from '@/lib/i18n.server'
 
 // Cliente Supabase del servidor para SSR con caché deshabilitada para datos en tiempo real
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -76,15 +32,11 @@ interface PageProps {
   params: Promise<{ username: string }>
 }
 
-function getSafeTranslations(lang: 'es' | 'en') {
-  return translations?.[lang] ?? translations?.en ?? translations?.es
-}
-
 export async function generateMetadata({ params }: PageProps) {
   await connection()
   const { username } = await params
-  const lang = await resolveCardLanguage()
-  const t = getSafeTranslations(lang)
+  const lang = await resolveServerLanguage()
+  const t = getSafeServerTranslations(lang)
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name, bio, avatar_url')
@@ -110,8 +62,8 @@ export async function generateMetadata({ params }: PageProps) {
 async function PublicProfileCardContent({ params }: PageProps) {
   await connection()
   const { username } = await params
-  const lang = await resolveCardLanguage()
-  const t = getSafeTranslations(lang)
+  const lang = await resolveServerLanguage()
+  const t = getSafeServerTranslations(lang)
 
   // Consultar perfil público basado en el esquema de Supabase
   const { data: profile, error } = await supabase
@@ -328,7 +280,7 @@ END:VCARD`
             
             {/* WhatsApp condicionado por la privacidad (show_whatsapp) */}
             {profile.show_whatsapp && profile.phone_whatsapp && (
-                <WhatsAppButton phoneNumber={profile.phone_whatsapp} />
+                <WhatsAppButton phoneNumber={profile.phone_whatsapp} initialLang={lang} />
             )}
 
             {isPublicChatEnabled && (
@@ -338,6 +290,7 @@ END:VCARD`
                 ownerDisplayName={profile.full_name || profile.username}
                 ownerLanguage={chatBaseLanguage}
                 autoTranslate={chatAutoTranslate}
+                uiLang={lang}
                 viewerUserId={currentViewer?.id ?? null}
                 viewerDisplayName={currentViewer?.name ?? null}
                 viewerEmail={currentViewer?.email ?? null}
@@ -420,6 +373,7 @@ END:VCARD`
             source="profile_link"
             targetUserId={profile.id}
             targetUsername={profile.username}
+            initialLang={lang}
           />
 
           {/* Botón de Descarga vCard nativo */}
@@ -472,7 +426,7 @@ export default function PublicProfilePage({ params }: PageProps) {
     <Suspense
       fallback={
         <main className="min-h-dvh bg-[#0F172A] text-slate-400 flex items-center justify-center p-4 text-xs">
-          {translations?.en?.publicLoadingProfile ?? 'Loading profile...'}
+          {translations?.en?.publicLoadingProfile ?? translations?.es?.publicLoadingProfile}
         </main>
       }
     >
