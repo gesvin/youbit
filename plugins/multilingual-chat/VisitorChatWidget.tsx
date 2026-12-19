@@ -96,10 +96,11 @@ export default function VisitorChatWidget({
   const bottomRef = useRef<HTMLDivElement | null>(null)
 
   const t = getChatTranslations(visitorLang)
-  const buttonLang =
+  const normalizedUiLang: 'es' | 'en' = uiLang === 'es' ? 'es' : 'en'
+  const buttonLang: 'es' | 'en' =
     hasManualChatLang && (visitorLang === 'es' || visitorLang === 'en')
       ? visitorLang
-      : uiLang
+      : normalizedUiLang
   const buttonTranslations = getChatTranslations(buttonLang)
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null)
