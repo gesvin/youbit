@@ -148,6 +148,7 @@ export const chatTranslations = {
 export type ChatTranslationKey = keyof typeof chatTranslations.es;
 
 export function getChatTranslations(lang: string | null | undefined) {
-  const normalized: ChatLocale = lang && lang.toLowerCase().startsWith('en') ? 'en' : 'es';
+  const normalized: ChatLocale =
+    lang && lang.toLowerCase().startsWith('es') ? 'es' : 'en';
   return chatTranslations[normalized];
 }
