@@ -97,11 +97,7 @@ export default function VisitorChatWidget({
 
   const t = getChatTranslations(visitorLang)
   const normalizedUiLang: 'es' | 'en' = uiLang === 'es' ? 'es' : 'en'
-  const buttonLang: 'es' | 'en' =
-    hasManualChatLang && (visitorLang === 'es' || visitorLang === 'en')
-      ? visitorLang
-      : normalizedUiLang
-  const buttonTranslations = getChatTranslations(buttonLang)
+  const buttonTranslations = getChatTranslations(normalizedUiLang)
 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null)
   const [hasMoreMessages, setHasMoreMessages] = useState(false)
