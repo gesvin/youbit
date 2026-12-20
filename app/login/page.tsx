@@ -39,7 +39,13 @@ function LoginFormContent() {
   const toggleLanguage = () => {
     const nextLang = lang === 'es' ? 'en' : 'es'
     setLang(nextLang)
-    localStorage.setItem('youbit_lang', nextLang)
+    try {
+      window.localStorage.setItem('youbit_dash_lang', nextLang)
+    } catch {
+      // Ignora restricciones de almacenamiento
+    }
+    document.cookie = `youbit_dash_lang=${nextLang}; path=/; max-age=31536000; SameSite=Lax`
+    window.dispatchEvent(new CustomEvent('youbit:dash-lang-change', { detail: nextLang }))
   }
 
   const t = translations[lang]
@@ -58,7 +64,7 @@ function LoginFormContent() {
     setMessage('')
     const res = await signInWithMagicLink(email)
     if (!res.success) {
-      setMessage(res.error || 'Ocurrió un error.')
+      setMessage(res.error || t.loginGenericError)
     } else {
       setStep('otp')
       setMessage(t.otpSentMessage)
@@ -91,8 +97,10 @@ function LoginFormContent() {
   return (
     <>
       <button
+        type="button"
         onClick={toggleLanguage}
-        className="absolute top-6 right-6 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 text-xs font-medium hover:bg-slate-800 transition shadow-sm"
+        aria-label={t.languageSwitchAriaLabel}
+        className="absolute top-6 right-6 min-h-11 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 text-xs font-medium hover:bg-slate-800 transition shadow-sm cursor-pointer"
       >
         <Globe className="w-3.5 h-3.5 text-blue-400" />
         <span className="uppercase">{lang}</span>
@@ -112,7 +120,7 @@ function LoginFormContent() {
 
         {reason === 'timeout' && (
           <div className="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-600 text-[11px] rounded-xl text-center font-medium">
-            Tu sesión ha expirado por inactividad por seguridad.
+            {t.loginTimeoutMessage}
           </div>
         )}
 
@@ -245,7 +253,7 @@ function LoginFormContent() {
 export default function LoginPage() {
   return (
     <main className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 relative">
-      <Suspense fallback={<div className="text-white text-xs">Cargando...</div>}>
+      <Suspense fallback={<div className="text-white text-xs">{translations.en.loginLoadingFallback}</div>}>
         <LoginFormContent />
       </Suspense>
     </main>

@@ -52,6 +52,10 @@ export const translations = {
     createYourCardFooter: '¿Quieres tu propia tarjeta digital?',
     createYourCardCTA: 'Crea tu Tarjeta Gratis',
     publicCreateCardCta: 'Inicia sesión o crea tu identidad digital sin costo.',
+    whatsappButtonLabel: 'Contactar por WhatsApp',
+    loginGenericError: 'Ocurrió un error.',
+    loginTimeoutMessage: 'Tu sesión ha expirado por inactividad por seguridad.',
+    loginLoadingFallback: 'Cargando...',
     connectSendInvite: 'Enviar invitación de conexión',
     connectSendingInvite: 'Enviando invitación...',
     connectPendingSent: 'Invitación pendiente',
@@ -239,6 +243,10 @@ export const translations = {
     createYourCardFooter: 'Want your own digital business card?',
     createYourCardCTA: 'Create Your Free Card',
     publicCreateCardCta: 'Sign in or create your digital identity for free.',
+    whatsappButtonLabel: 'Message on WhatsApp',
+    loginGenericError: 'An error occurred.',
+    loginTimeoutMessage: 'Your session expired due to inactivity for security.',
+    loginLoadingFallback: 'Loading...',
     connectSendInvite: 'Send connection request',
     connectSendingInvite: 'Sending request...',
     connectPendingSent: 'Request pending',
@@ -380,16 +388,23 @@ export const translations = {
 export function getInitialLanguage(): 'es' | 'en' {
   if (typeof window === 'undefined') return 'en'
 
-  const cookieLang = document.cookie
-    .split(';')
-    .map((item) => item.trim())
-    .find((item) => item.startsWith('youbit_lang='))
-    ?.split('=')[1]
+  const cookies = document.cookie.split(';').map((item) => item.trim())
+  for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
+    const cookieLang = cookies
+      .find((item) => item.startsWith(prefix))
+      ?.split('=')[1]
+    if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
+  }
 
-  if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
+  try {
+    const savedDash = window.localStorage.getItem('youbit_dash_lang')
+    if (savedDash === 'es' || savedDash === 'en') return savedDash
 
-  const saved = localStorage.getItem('youbit_lang')
-  if (saved === 'es' || saved === 'en') return saved
+    const savedLegacy = window.localStorage.getItem('youbit_lang')
+    if (savedLegacy === 'es' || savedLegacy === 'en') return savedLegacy
+  } catch {
+    // Ignora restricciones de almacenamiento del navegador
+  }
 
   const browserLang = navigator.language || (navigator as { userLanguage?: string }).userLanguage || 'en'
   return browserLang.toLowerCase().startsWith('es') ? 'es' : 'en'

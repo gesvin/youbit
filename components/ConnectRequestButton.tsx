@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { UserPlus, Clock, XCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { getInitialLanguage, translations } from '@/lib/i18n'
+import { translations } from '@/lib/i18n'
 
 interface ConnectRequestButtonProps {
   targetUserId: string
@@ -36,15 +36,43 @@ export default function ConnectRequestButton({
   const [feedback, setFeedback] = useState<string | null>(null)
 
   useEffect(() => {
-    const syncLang = () => setLang(getInitialLanguage())
+    const readPublicOverride = (): 'es' | 'en' | null => {
+      if (typeof document !== 'undefined') {
+        const cookieMatch = document.cookie
+          .split('; ')
+          .find((row) => row.startsWith('youbit_public_lang='))
+          ?.split('=')[1]
+        if (cookieMatch === 'es' || cookieMatch === 'en') return cookieMatch
+      }
+      try {
+        const saved = window.localStorage.getItem('youbit_public_lang')
+        if (saved === 'es' || saved === 'en') return saved
+      } catch {
+        // Ignora restricciones de almacenamiento
+      }
+      return null
+    }
+
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      setLang(readPublicOverride() ?? initialLang)
+    }
+
     syncLang()
-    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('youbit:public-lang-change', syncLang)
     window.addEventListener('storage', syncLang)
     return () => {
-      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('youbit:public-lang-change', syncLang)
       window.removeEventListener('storage', syncLang)
     }
-  }, [])
+  }, [initialLang])
 
   const t = translations?.[lang] ?? translations?.en
 

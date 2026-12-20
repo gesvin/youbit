@@ -2,7 +2,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
-import { getInitialLanguage } from '@/lib/i18n'
+import { translations } from '@/lib/i18n'
 
 interface WhatsAppButtonProps {
   phoneNumber: string
@@ -13,15 +13,43 @@ export default function WhatsAppButton({ phoneNumber, initialLang = 'en' }: What
   const [lang, setLang] = useState<'es' | 'en'>(initialLang)
 
   useEffect(() => {
-    const syncLang = () => setLang(getInitialLanguage())
+    const readPublicOverride = (): 'es' | 'en' | null => {
+      if (typeof document !== 'undefined') {
+        const cookieMatch = document.cookie
+          .split('; ')
+          .find((row) => row.startsWith('youbit_public_lang='))
+          ?.split('=')[1]
+        if (cookieMatch === 'es' || cookieMatch === 'en') return cookieMatch
+      }
+      try {
+        const saved = window.localStorage.getItem('youbit_public_lang')
+        if (saved === 'es' || saved === 'en') return saved
+      } catch {
+        // Ignora restricciones de almacenamiento
+      }
+      return null
+    }
+
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      setLang(readPublicOverride() ?? initialLang)
+    }
+
     syncLang()
-    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('youbit:public-lang-change', syncLang)
     window.addEventListener('storage', syncLang)
     return () => {
-      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('youbit:public-lang-change', syncLang)
       window.removeEventListener('storage', syncLang)
     }
-  }, [])
+  }, [initialLang])
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault()
@@ -44,7 +72,7 @@ export default function WhatsAppButton({ phoneNumber, initialLang = 'en' }: What
       className="w-full min-h-11 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-2 shadow-md transition-all active:scale-[0.98] cursor-pointer"
     >
       <MessageCircle className="w-4 h-4" />
-      <span>{lang === 'es' ? 'Contactar por WhatsApp' : 'Message on WhatsApp'}</span>
+      <span>{translations?.[lang]?.whatsappButtonLabel ?? translations?.en?.whatsappButtonLabel}</span>
     </button>
   )
 }
