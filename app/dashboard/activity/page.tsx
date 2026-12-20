@@ -74,7 +74,48 @@ export default function ActivityPage() {
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null)
 
   useEffect(() => {
-    setLang(getInitialLanguage())
+    const readDashboardLang = (): 'es' | 'en' => {
+      if (typeof document !== 'undefined') {
+        const rows = document.cookie.split('; ')
+        for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
+          const match = rows.find((row) => row.startsWith(prefix))
+          const cookieLang = match?.split('=')[1]
+          if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
+        }
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const saved = window.localStorage.getItem('youbit_dash_lang')
+          if (saved === 'es' || saved === 'en') return saved
+        } catch {
+          // Ignora errores de almacenamiento
+        }
+      }
+      return getInitialLanguage()
+    }
+
+    setLang(readDashboardLang())
+
+    const syncLang = (event?: Event) => {
+      const detail =
+        event && 'detail' in event
+          ? (event as CustomEvent<'es' | 'en'>).detail
+          : undefined
+      if (detail === 'es' || detail === 'en') {
+        setLang(detail)
+        return
+      }
+      setLang(readDashboardLang())
+    }
+
+    window.addEventListener('youbit:dash-lang-change', syncLang)
+    window.addEventListener('youbit:lang-change', syncLang)
+    window.addEventListener('storage', syncLang)
+    return () => {
+      window.removeEventListener('youbit:dash-lang-change', syncLang)
+      window.removeEventListener('youbit:lang-change', syncLang)
+      window.removeEventListener('storage', syncLang)
+    }
   }, [])
 
   const loadPendingActivity = useCallback(

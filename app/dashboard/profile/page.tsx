@@ -51,7 +51,27 @@ export default function ProfilePage() {
   })
 
   useEffect(() => {
-    setLang(getInitialLanguage())
+    const readDashboardLang = (): 'es' | 'en' => {
+      if (typeof document !== 'undefined') {
+        const rows = document.cookie.split('; ')
+        for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
+          const match = rows.find((row) => row.startsWith(prefix))
+          const cookieLang = match?.split('=')[1]
+          if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
+        }
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const saved = window.localStorage.getItem('youbit_dash_lang')
+          if (saved === 'es' || saved === 'en') return saved
+        } catch {
+          // Ignora errores de almacenamiento
+        }
+      }
+      return getInitialLanguage()
+    }
+
+    setLang(readDashboardLang())
 
     const syncLang = (event?: Event) => {
       const detail =
@@ -62,12 +82,14 @@ export default function ProfilePage() {
         setLang(detail)
         return
       }
-      setLang(getInitialLanguage())
+      setLang(readDashboardLang())
     }
 
+    window.addEventListener('youbit:dash-lang-change', syncLang)
     window.addEventListener('youbit:lang-change', syncLang)
     window.addEventListener('storage', syncLang)
     return () => {
+      window.removeEventListener('youbit:dash-lang-change', syncLang)
       window.removeEventListener('youbit:lang-change', syncLang)
       window.removeEventListener('storage', syncLang)
     }
