@@ -12,7 +12,7 @@ import ProfileOfflineSync from '@/components/ProfileOfflineSync'
 import FloatingOwnerEditButton from '@/components/FloatingOwnerEditButton'
 import VisitorChatWidget from '@/plugins/multilingual-chat/VisitorChatWidget'
 import ConnectRequestButton from '@/components/ConnectRequestButton'
-import { Suspense } from 'react'
+import { cache, Suspense } from 'react'
 import { cookies } from 'next/headers'
 import { connection } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
@@ -32,16 +32,21 @@ interface PageProps {
   params: Promise<{ username: string }>
 }
 
+const getPublicProfileByUsername = cache(async (username: string) => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .ilike('username', username)
+    .single()
+  return { profile: data, error }
+})
+
 export async function generateMetadata({ params }: PageProps) {
   await connection()
   const { username } = await params
   const lang = await resolveServerLanguage()
   const t = getSafeServerTranslations(lang)
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, bio, avatar_url')
-    .ilike('username', username)
-    .single()
+  const { profile } = await getPublicProfileByUsername(username)
 
   if (!profile) {
     return { title: t?.publicNotFoundTitle ?? 'Profile not found | Youbit' }
@@ -65,16 +70,18 @@ async function PublicProfileCardContent({ params }: PageProps) {
   const lang = await resolveServerLanguage()
   const t = getSafeServerTranslations(lang)
 
-  // Consultar perfil público basado en el esquema de Supabase
-  const { data: profile, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .ilike('username', username)
-    .single()
+  const { profile, error } = await getPublicProfileByUsername(username)
 
   if (error || !profile || profile.is_active === false) {
     notFound()
   }
+
+  const chatPluginPromise = supabase
+    .from('user_plugins')
+    .select('status, config')
+    .eq('user_id', profile.id)
+    .eq('plugin_id', 'multilingual_chat')
+    .maybeSingle()
 
   let currentViewer: {
     id: string
@@ -140,12 +147,7 @@ async function PublicProfileCardContent({ params }: PageProps) {
     currentViewer = null
   }
 
-  const { data: chatPluginRow } = await supabase
-    .from('user_plugins')
-    .select('status, config')
-    .eq('user_id', profile.id)
-    .eq('plugin_id', 'multilingual_chat')
-    .maybeSingle()
+  const { data: chatPluginRow } = await chatPluginPromise
 
   const chatConfig =
     chatPluginRow?.config && typeof chatPluginRow.config === 'object'
