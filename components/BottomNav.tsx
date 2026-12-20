@@ -18,18 +18,20 @@ export default function BottomNav() {
   useEffect(() => {
     const readLangFromCookie = (): 'es' | 'en' | null => {
       if (typeof document === 'undefined') return null
-      const match = document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('youbit_lang='))
-      const value = match?.split('=')[1]
-      return value === 'es' || value === 'en' ? value : null
+      const rows = document.cookie.split('; ')
+      for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
+        const match = rows.find((row) => row.startsWith(prefix))
+        const value = match?.split('=')[1]
+        if (value === 'es' || value === 'en') return value
+      }
+      return null
     }
 
     const resolveCurrentLang = (): 'es' | 'en' => {
       const cookieLang = readLangFromCookie()
       if (cookieLang) {
         try {
-          window.localStorage.setItem('youbit_lang', cookieLang)
+          window.localStorage.setItem('youbit_dash_lang', cookieLang)
         } catch {
           // Ignora errores de almacenamiento
         }
@@ -52,9 +54,11 @@ export default function BottomNav() {
       setLang(resolveCurrentLang())
     }
 
+    window.addEventListener('youbit:dash-lang-change', syncLang)
     window.addEventListener('youbit:lang-change', syncLang)
     window.addEventListener('storage', syncLang)
     return () => {
+      window.removeEventListener('youbit:dash-lang-change', syncLang)
       window.removeEventListener('youbit:lang-change', syncLang)
       window.removeEventListener('storage', syncLang)
     }

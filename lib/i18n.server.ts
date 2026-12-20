@@ -33,11 +33,15 @@ export function detectLanguageFromAcceptLanguage(
   return 'en'
 }
 
-export async function resolveServerLanguage(): Promise<AppLanguage> {
+async function resolveFromCookieAndHeader(
+  cookieNames: readonly string[]
+): Promise<AppLanguage> {
   try {
     const cookieStore = await cookies()
-    const saved = cookieStore.get('youbit_lang')?.value
-    if (saved === 'es' || saved === 'en') return saved
+    for (const name of cookieNames) {
+      const saved = cookieStore.get(name)?.value
+      if (saved === 'es' || saved === 'en') return saved
+    }
   } catch {
     // Continúa hacia Accept-Language
   }
@@ -48,6 +52,18 @@ export async function resolveServerLanguage(): Promise<AppLanguage> {
   } catch {
     return 'en'
   }
+}
+
+export async function resolveDashboardLanguage(): Promise<AppLanguage> {
+  return resolveFromCookieAndHeader(['youbit_dash_lang', 'youbit_lang'])
+}
+
+export async function resolvePublicLanguage(): Promise<AppLanguage> {
+  return resolveFromCookieAndHeader(['youbit_public_lang'])
+}
+
+export async function resolveServerLanguage(): Promise<AppLanguage> {
+  return resolvePublicLanguage()
 }
 
 export function getSafeServerTranslations(lang: AppLanguage) {

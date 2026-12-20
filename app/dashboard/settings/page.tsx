@@ -7,13 +7,32 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 
-function persistLanguageCookie(lang: 'es' | 'en') {
+function readDashboardLanguage(): 'es' | 'en' {
+  if (typeof document !== 'undefined') {
+    const cookieMatch = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('youbit_dash_lang='))
+    const cookieValue = cookieMatch?.split('=')[1]
+    if (cookieValue === 'es' || cookieValue === 'en') return cookieValue
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem('youbit_dash_lang')
+      if (saved === 'es' || saved === 'en') return saved
+    } catch {
+      // Ignora errores de almacenamiento
+    }
+  }
+  return getInitialLanguage()
+}
+
+function persistDashboardLanguageCookie(lang: 'es' | 'en') {
   if (typeof document === 'undefined') return
   const secureAttr =
     typeof window !== 'undefined' && window.location.protocol === 'https:'
       ? '; Secure'
       : ''
-  document.cookie = `youbit_lang=${lang}; path=/; max-age=31536000; SameSite=Lax${secureAttr}`
+  document.cookie = `youbit_dash_lang=${lang}; path=/; max-age=31536000; SameSite=Lax${secureAttr}`
 }
 
 export default function SettingsPage() {
@@ -22,9 +41,9 @@ export default function SettingsPage() {
   const [loadingLogout, setLoadingLogout] = useState(false)
 
   useEffect(() => {
-    const initialLang = getInitialLanguage()
+    const initialLang = readDashboardLanguage()
     setLang(initialLang)
-    persistLanguageCookie(initialLang)
+    persistDashboardLanguageCookie(initialLang)
   }, [])
 
   const t = translations?.[lang] ?? translations?.en
@@ -33,9 +52,13 @@ export default function SettingsPage() {
     const nextLang: 'es' | 'en' = lang === 'es' ? 'en' : 'es'
     setLang(nextLang)
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('youbit_lang', nextLang)
-      persistLanguageCookie(nextLang)
-      window.dispatchEvent(new CustomEvent('youbit:lang-change', { detail: nextLang }))
+      try {
+        window.localStorage.setItem('youbit_dash_lang', nextLang)
+      } catch {
+        // Ignora errores de almacenamiento
+      }
+      persistDashboardLanguageCookie(nextLang)
+      window.dispatchEvent(new CustomEvent('youbit:dash-lang-change', { detail: nextLang }))
       router.refresh()
     }
   }
