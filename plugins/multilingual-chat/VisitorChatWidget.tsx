@@ -352,7 +352,17 @@ const notifyTyping = (hasText = true) => {
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanText = draft.trim()
+    const cleanVisitorName = effectiveVisitorName.trim()
     if (!cleanText || sending || !visitorToken) return
+
+    if (!isAuthenticatedViewer && !conversationId && !cleanVisitorName) {
+      setErrorMsg(
+        visitorLang === 'es'
+          ? 'Por favor ingresa tu nombre para iniciar el chat.'
+          : 'Please enter your name to start the chat.'
+      )
+      return
+    }
 
     setSending(true)
     setErrorMsg(null)
@@ -366,7 +376,7 @@ const notifyTyping = (hasText = true) => {
           conversationId,
           visitorToken,
           ...(viewerUserId ? { viewerUserId } : {}),
-          visitorName: effectiveVisitorName || undefined,
+          visitorName: cleanVisitorName || effectiveVisitorName || undefined,
           visitorEmail: effectiveVisitorEmail || undefined,
           senderType: 'visitor',
           text: cleanText,
@@ -515,17 +525,26 @@ const notifyTyping = (hasText = true) => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
                   <input
                     type="text"
+                    required
+                    aria-required="true"
                     value={visitorName}
-                    onChange={(e) => setVisitorName(e.target.value)}
-                    placeholder={t.chatVisitorNamePlaceholder}
-                    className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                    onChange={(e) => {
+                      setVisitorName(e.target.value)
+                      if (errorMsg) setErrorMsg(null)
+                    }}
+                    placeholder={
+                      (t.chatVisitorNamePlaceholder || 'Your name')
+                        .replace(/\s*\((optional|opcional)\)\s*$/i, '')
+                        .trim()
+                    }
+                    className="min-h-11 rounded-xl bg-slate-950 border border-slate-700/90 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
                   />
                   <input
                     type="email"
                     value={visitorEmail}
                     onChange={(e) => setVisitorEmail(e.target.value)}
                     placeholder={t.chatVisitorEmailPlaceholder}
-                    className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
+                    className="min-h-11 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500"
                   />
                 </div>
               )}
