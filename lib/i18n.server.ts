@@ -55,7 +55,7 @@ async function resolveFromCookieAndHeader(
 }
 
 export async function resolveDashboardLanguage(): Promise<AppLanguage> {
-  return resolveFromCookieAndHeader(['youbit_dash_lang', 'youbit_lang'])
+  return resolveFromCookieAndHeader(['youbit_dash_lang'])
 }
 
 export async function resolvePublicLanguage(): Promise<AppLanguage> {

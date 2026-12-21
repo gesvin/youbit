@@ -389,19 +389,14 @@ export function getInitialLanguage(): 'es' | 'en' {
   if (typeof window === 'undefined') return 'en'
 
   const cookies = document.cookie.split(';').map((item) => item.trim())
-  for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
-    const cookieLang = cookies
-      .find((item) => item.startsWith(prefix))
-      ?.split('=')[1]
-    if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
-  }
+  const cookieLang = cookies
+    .find((item) => item.startsWith('youbit_dash_lang='))
+    ?.split('=')[1]
+  if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
 
   try {
     const savedDash = window.localStorage.getItem('youbit_dash_lang')
     if (savedDash === 'es' || savedDash === 'en') return savedDash
-
-    const savedLegacy = window.localStorage.getItem('youbit_lang')
-    if (savedLegacy === 'es' || savedLegacy === 'en') return savedLegacy
   } catch {
     // Ignora restricciones de almacenamiento del navegador
   }

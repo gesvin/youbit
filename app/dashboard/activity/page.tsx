@@ -76,12 +76,11 @@ export default function ActivityPage() {
   useEffect(() => {
     const readDashboardLang = (): 'es' | 'en' => {
       if (typeof document !== 'undefined') {
-        const rows = document.cookie.split('; ')
-        for (const prefix of ['youbit_dash_lang=', 'youbit_lang=']) {
-          const match = rows.find((row) => row.startsWith(prefix))
-          const cookieLang = match?.split('=')[1]
-          if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
-        }
+        const match = document.cookie
+          .split('; ')
+          .find((row) => row.startsWith('youbit_dash_lang='))
+        const cookieLang = match?.split('=')[1]
+        if (cookieLang === 'es' || cookieLang === 'en') return cookieLang
       }
       if (typeof window !== 'undefined') {
         try {
@@ -109,11 +108,9 @@ export default function ActivityPage() {
     }
 
     window.addEventListener('youbit:dash-lang-change', syncLang)
-    window.addEventListener('youbit:lang-change', syncLang)
     window.addEventListener('storage', syncLang)
     return () => {
       window.removeEventListener('youbit:dash-lang-change', syncLang)
-      window.removeEventListener('youbit:lang-change', syncLang)
       window.removeEventListener('storage', syncLang)
     }
   }, [])
