@@ -56,9 +56,7 @@ export async function GET(req: NextRequest) {
     const conversationId = searchParams.get('conversationId')
     const ownerUserIdParam = searchParams.get('ownerUserId')
     const visitorToken = searchParams.get('visitorToken')
-    const viewerUserIdParam = searchParams.get('viewerUserId')
-    const authenticatedViewerId =
-      (await getAuthenticatedUserId(req)) || viewerUserIdParam
+    const authenticatedViewerId = await getAuthenticatedUserId(req)
     const limit = Math.min(
       100,
       Math.max(1, Number(searchParams.get('limit') || 40))
@@ -444,6 +442,16 @@ export async function POST(req: NextRequest) {
         )
       }
 
+      const visitorNameInput =
+        typeof body.visitorName === 'string' ? body.visitorName.trim() : ''
+
+      if (senderType === 'visitor' && !authenticatedUserId && !visitorNameInput) {
+        return NextResponse.json(
+          { error: 'El nombre es obligatorio para iniciar una conversación.' },
+          { status: 400 }
+        )
+      }
+
       const resolvedToken =
         visitorToken ||
         (authenticatedUserId ? `auth_${authenticatedUserId}` : null)
@@ -455,10 +463,7 @@ export async function POST(req: NextRequest) {
           visitor_token: resolvedToken,
           visitor_user_id:
             senderType === 'visitor' ? authenticatedUserId : null,
-          visitor_name:
-            typeof body.visitorName === 'string' && body.visitorName.trim()
-              ? body.visitorName.trim().slice(0, 80)
-              : null,
+          visitor_name: visitorNameInput ? visitorNameInput.slice(0, 80) : null,
           visitor_email:
             typeof body.visitorEmail === 'string' && body.visitorEmail.trim()
               ? body.visitorEmail.trim().slice(0, 120)
@@ -503,9 +508,18 @@ export async function POST(req: NextRequest) {
 
     const activeConversation = conversation
 
+    const normalizeLang = (value: string) => {
+      const cleaned = value.trim().toLowerCase().replace(/_/g, '-')
+      return cleaned.split('-')[0] || 'en'
+    }
+
     const conversationId = String(activeConversation.id)
-    const convVisitorLang = String(activeConversation.visitor_language || visitorLang)
-    const convOwnerLang = String(activeConversation.owner_language || ownerBaseLang)
+    const convVisitorLang = normalizeLang(
+      String(activeConversation.visitor_language || visitorLang)
+    )
+    const convOwnerLang = normalizeLang(
+      String(activeConversation.owner_language || ownerBaseLang)
+    )
 
     const sourceLang = senderType === 'visitor' ? convVisitorLang : convOwnerLang
     const targetLang = senderType === 'visitor' ? convOwnerLang : convVisitorLang

@@ -171,11 +171,18 @@ async function callGeminiModel(params: {
   return textOut || null
 }
 
+export function normalizeLanguageCode(code: string): string {
+  const cleaned = code.trim().toLowerCase().replace(/_/g, '-')
+  if (!cleaned) return 'en'
+  const primary = cleaned.split('-')[0]
+  return primary || cleaned
+}
+
 export async function translateChatMessage(
   input: TranslateMessageInput
 ): Promise<TranslateMessageResult> {
-  const normalizedSource = input.sourceLang.trim().toLowerCase()
-  const normalizedTarget = input.targetLang.trim().toLowerCase()
+  const normalizedSource = normalizeLanguageCode(input.sourceLang)
+  const normalizedTarget = normalizeLanguageCode(input.targetLang)
 
   if (!input.autoTranslateEnabled) {
     return {

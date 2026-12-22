@@ -19,6 +19,19 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminClient()
+    const { data: convExists, error: convErr } = await supabase
+      .from('chat_conversations')
+      .select('id, status')
+      .eq('id', conversationId)
+      .maybeSingle()
+
+    if (convErr || !convExists || convExists.status === 'blocked') {
+      return NextResponse.json(
+        { error: 'Conversación no válida.' },
+        { status: 404 }
+      )
+    }
+
     const channel = supabase.channel(`chat-conv-${conversationId}`, {
       config: { broadcast: { ack: false, self: false } },
     })

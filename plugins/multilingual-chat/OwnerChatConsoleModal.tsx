@@ -14,6 +14,7 @@ import {
   UserCheck,
   User,
   Clock,
+  Sparkles,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getChatTranslations } from '@/plugins/multilingual-chat/i18n'
@@ -27,6 +28,17 @@ type InviteButtonState =
   | 'pending_received'
 
 type ViewerConversationRole = 'owner' | 'visitor'
+type ComposerTone = 'professional' | 'friendly' | 'formal' | 'direct' | 'empathetic'
+type ComposerLength = 'short' | 'normal' | 'detailed'
+type ComposerIntent = 'accept' | 'decline' | 'request_info' | 'propose_time'
+
+interface PolishPreviewState {
+  draftText: string
+  previewText: string
+  targetLang: string
+  appliedTone: ComposerTone
+  appliedLength: ComposerLength
+}
 
 export interface OwnerChatConversationSummary {
   id: string
@@ -251,6 +263,12 @@ export default function OwnerChatConsoleModal({
     y: number
   } | null>(null)
   const [isVisitorTyping, setIsVisitorTyping] = useState(false)
+  const [showAssistant, setShowAssistant] = useState(false)
+  const [tone, setTone] = useState<ComposerTone>('professional')
+  const [length, setLength] = useState<ComposerLength>('normal')
+  const [selectedIntent, setSelectedIntent] = useState<ComposerIntent | null>(null)
+  const [polishing, setPolishing] = useState(false)
+  const [polishPreview, setPolishPreview] = useState<PolishPreviewState | null>(null)
   const ownerTypingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
   const lastOwnerTypingSentRef = useRef<number>(0)
   const visitorTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1079,6 +1097,73 @@ export default function OwnerChatConsoleModal({
     }).catch(() => {})
   }
 
+  const handleQuickIntentClick = (intent: ComposerIntent) => {
+    const nextIntent = selectedIntent === intent ? null : intent
+    setSelectedIntent(nextIntent)
+    setPolishPreview(null)
+
+    const snippets: Record<ComposerIntent, { es: string; en: string }> = {
+      accept: { es: 'Gracias, me parece bien y acepto.', en: 'Thanks, that works for me and I accept.' },
+      decline: { es: 'Gracias por escribir, esta vez no podré.', en: 'Thanks for reaching out, I will not be able to make it.' },
+      request_info: { es: '¿Podrías compartirme un poco más de información?', en: 'Could you share a bit more information?' },
+      propose_time: { es: '¿Te encaja si lo vemos esta semana?', en: 'Would it work to discuss this later this week?' },
+    }
+
+    if (nextIntent && !replyText.trim()) {
+      setReplyText(snippets[nextIntent][lang])
+    }
+  }
+
+  const handlePolishPreview = async () => {
+    const draft = replyText.trim()
+    if (!draft || !selectedConversation || selectedConversation.id.startsWith('draft:') || polishing) {
+      return
+    }
+
+    setPolishing(true)
+    setFeedback(null)
+
+    try {
+      const recentContext = messages.slice(-2).map((m) => ({
+        sender_type: m.sender_type === 'owner' ? 'owner' : 'visitor',
+        text: m.original_text,
+      }))
+
+      const res = await fetch('/api/chat/polish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversationId: selectedConversation.id,
+          text: draft,
+          tone,
+          length,
+          quickIntent: selectedIntent,
+          sourceLang: selectedConversation.owner_language || lang,
+          targetLang: selectedConversation.visitor_language || selectedConversation.owner_language || lang,
+          recentContext,
+        }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setFeedback(data?.error || chatT.chatPolishError)
+        return
+      }
+
+      setPolishPreview({
+        draftText: typeof data?.draftText === 'string' ? data.draftText : draft,
+        previewText: typeof data?.previewText === 'string' ? data.previewText : draft,
+        targetLang: typeof data?.targetLang === 'string' ? data.targetLang : 'en',
+        appliedTone: tone,
+        appliedLength: length,
+      })
+    } catch {
+      setFeedback(chatT.chatPolishError)
+    } finally {
+      setPolishing(false)
+    }
+  }
+
   const notifyOwnerTyping = (hasText: boolean) => {
     if (!selectedConvId) return
     if (!hasText) {
@@ -1165,6 +1250,8 @@ export default function OwnerChatConsoleModal({
       }
 
       setReplyText('')
+      setPolishPreview(null)
+      setSelectedIntent(null)
       const nextPreview = createdMsg
         ? (createdMsg.translated_text || createdMsg.original_text || cleanText).slice(0, 140)
         : cleanText.slice(0, 140)
@@ -1728,6 +1815,165 @@ export default function OwnerChatConsoleModal({
                   </div>
                 </div>
 
+                {/* Asistente de redacción (solo consola del dueño en conversaciones persistidas) */}
+                {selectedConversation.owner_user_id === userId &&
+                  !selectedConversation.id.startsWith('draft:') && (
+                    <div className="border-t border-slate-800 bg-slate-900/70 px-3 py-2 space-y-2 shrink-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAssistant((prev) => !prev)}
+                          aria-expanded={showAssistant}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-blue-300 border border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{chatT.chatComposerToggleButton}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={
+                            polishing ||
+                            !replyText.trim() ||
+                            selectedConversation.status === 'blocked'
+                          }
+                          onClick={() => void handlePolishPreview()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-medium text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>
+                            {polishing ? chatT.chatPolishingButton : chatT.chatPolishButton}
+                          </span>
+                        </button>
+                      </div>
+
+                      {showAssistant && (
+                        <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-medium text-slate-400 mr-1">
+                              {chatT.chatComposerToneLabel}:
+                            </span>
+                            {(
+                              [
+                                ['professional', chatT.chatToneProfessional],
+                                ['friendly', chatT.chatToneFriendly],
+                                ['formal', chatT.chatToneFormal],
+                                ['direct', chatT.chatToneDirect],
+                                ['empathetic', chatT.chatToneEmpathetic],
+                              ] as const
+                            ).map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                onClick={() => {
+                                  setTone(value)
+                                  setPolishPreview(null)
+                                }}
+                                className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                                  tone === value
+                                    ? 'bg-blue-600 text-white border-blue-500'
+                                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 text-[11px] text-slate-400">
+                              <span>{chatT.chatComposerLengthLabel}:</span>
+                              <select
+                                value={length}
+                                onChange={(e) => {
+                                  setLength(e.target.value as ComposerLength)
+                                  setPolishPreview(null)
+                                }}
+                                className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                              >
+                                <option value="short">{chatT.chatLengthShort}</option>
+                                <option value="normal">{chatT.chatLengthNormal}</option>
+                                <option value="detailed">{chatT.chatLengthDetailed}</option>
+                              </select>
+                            </label>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] text-slate-400">
+                                {chatT.chatQuickIntentsLabel}:
+                              </span>
+                              {(
+                                [
+                                  ['accept', chatT.chatIntentAccept],
+                                  ['decline', chatT.chatIntentDecline],
+                                  ['request_info', chatT.chatIntentRequestInfo],
+                                  ['propose_time', chatT.chatIntentProposeTime],
+                                ] as const
+                              ).map(([intentKey, label]) => (
+                                <button
+                                  key={intentKey}
+                                  type="button"
+                                  onClick={() => handleQuickIntentClick(intentKey)}
+                                  className={`px-2 py-1 rounded-lg text-[11px] border transition-colors cursor-pointer ${
+                                    selectedIntent === intentKey
+                                      ? 'bg-blue-600/25 text-blue-200 border-blue-500/50'
+                                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {polishPreview && (
+                        <div className="rounded-xl bg-blue-950/30 border border-blue-500/35 p-3 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-blue-300 font-medium">
+                            <span>{chatT.chatPreviewTitle}</span>
+                            <span className="uppercase">
+                              {polishPreview.appliedTone} · {polishPreview.appliedLength}
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-[11px] text-slate-400">
+                              {chatT.chatPreviewDraftLabel}:
+                            </p>
+                            <p className="text-slate-100 whitespace-pre-wrap break-words">
+                              {polishPreview.draftText}
+                            </p>
+                          </div>
+                          <div className="space-y-1 border-t border-blue-500/20 pt-1.5">
+                            <p className="text-[11px] text-slate-400">
+                              {chatT.chatPreviewTargetLabel} ({polishPreview.targetLang.toUpperCase()}):
+                            </p>
+                            <p className="text-blue-200 whitespace-pre-wrap break-words">
+                              {polishPreview.previewText}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setPolishPreview(null)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer"
+                            >
+                              {chatT.chatDiscardPreviewButton}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyText(polishPreview.draftText)
+                                setPolishPreview(null)
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer"
+                            >
+                              {chatT.chatApplyDraftButton}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                 {/* Caja de envío */}
                 <form
                   onSubmit={(e) => void handleSendReply(e)}
@@ -1740,6 +1986,7 @@ export default function OwnerChatConsoleModal({
                     onChange={(e) => {
                         const nextVal = e.target.value
                         setReplyText(nextVal)
+                        if (polishPreview) setPolishPreview(null)
                         notifyOwnerTyping(nextVal.trim().length > 0)
                     }}
                     placeholder={chatT.chatSendPlaceholder}
